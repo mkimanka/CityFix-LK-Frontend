@@ -1,0 +1,453 @@
+import { useState, useRef, useEffect } from 'react'
+import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext.jsx'
+import { DEPARTMENTS, getDept } from '../data/departments.js'
+import { Logo } from '../components/ui.jsx'
+import { OFFICE_NOTIFICATIONS } from '../data/officeData.js'
+import { changeLanguage } from '../utils/translator.js'
+
+export default function SidebarLayout({ links, dark = false, title }) {
+  const { user, login, logout } = useAuth()
+  const nav = useNavigate()
+  const location = useLocation()
+
+  const isOffice = user?.role === 'office'
+  const currentDeptId = user?.dept || 'RDA'
+  const currentDept = getDept(currentDeptId)
+
+  const [deptDropdownOpen, setDeptDropdownOpen] = useState(false)
+  const [lang, setLang] = useState(() => localStorage.getItem('cityfix_lang') || 'en')
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
+  const [notifications, setNotifications] = useState(OFFICE_NOTIFICATIONS)
+  const [searchQuery, setSearchQuery] = useState('')
+
+  const handleLanguageChange = (newLang) => {
+    setLang(newLang)
+    changeLanguage(newLang)
+  }
+
+  const deptRef = useRef(null)
+  const notifRef = useRef(null)
+  const profileRef = useRef(null)
+
+  const unreadNotifCount = notifications.filter((n) => n.unread).length
+
+  // Close menus when clicking outside
+  useEffect(() => {
+    const handleClick = (e) => {
+      if (deptRef.current && !deptRef.current.contains(e.target)) {
+        setDeptDropdownOpen(false)
+      }
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false)
+      }
+      if (profileRef.current && !profileRef.current.contains(e.target)) {
+        setProfileMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [])
+
+  const handleSwitchDept = (deptId) => {
+    login({ ...user, dept: deptId })
+    setDeptDropdownOpen(false)
+  }
+
+  const markAllNotifsRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
+  }
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault()
+    if (!searchQuery.trim()) return
+    nav(`/office/tickets?q=${encodeURIComponent(searchQuery.trim())}`)
+  }
+
+  // If super admin (dark mode sidebar matching mockup)
+  if (dark) {
+    return (
+      <div className="min-h-screen flex bg-[#f8fafc] text-slate-900 antialiased font-sans">
+        {/* Left Dark Sidebar */}
+        <aside className="w-56 sm:w-60 bg-[#0f172a] text-slate-100 p-5 flex flex-col gap-6 shrink-0 z-20 border-r border-slate-800">
+          <div>
+            <Link to="/admin/overview" className="block text-white">
+              <Logo dark />
+            </Link>
+            <div className="text-[11px] mt-1 ml-[46px] text-slate-400 font-medium">
+              Super admin
+            </div>
+          </div>
+          <nav className="flex flex-col gap-1.5">
+            {links.map((l) => (
+              <NavLink
+                key={l.to}
+                to={l.to}
+                className={({ isActive }) =>
+                  `px-3.5 py-2.5 flex items-center rounded-xl text-sm transition-colors ${
+                    isActive
+                      ? 'bg-[#0f766e] text-white font-semibold shadow-xs'
+                      : 'text-slate-300 hover:text-white hover:bg-white/5 font-medium'
+                  }`
+                }
+              >
+                {l.label}
+              </NavLink>
+            ))}
+          </nav>
+        </aside>
+
+        {/* Main Content Area + Top Header */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          {/* Top Navbar */}
+          <header className="bg-white border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-4 sticky top-0 z-30 shadow-2xs">
+            {/* Search Input matching mockup */}
+            <form onSubmit={handleSearchSubmit} className="flex-1 max-w-xs sm:max-w-md">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search offices, users, tickets"
+                className="w-full bg-[#f8fafc] border border-slate-200/90 rounded-xl px-4 py-1.5 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 focus:bg-white transition-all shadow-2xs"
+              />
+            </form>
+
+            {/* Right User Profile (System admin / Super admin with Purple Avatar 'SA') */}
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((o) => !o)}
+                className="flex items-center gap-2.5 pl-1.5 pr-2 py-1 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <div className="w-9 h-9 rounded-full bg-[#7c3aed] text-white font-bold text-xs flex items-center justify-center shadow-2xs">
+                  SA
+                </div>
+                <div className="text-left hidden sm:block leading-tight">
+                  <div className="text-xs sm:text-sm font-bold text-slate-900">
+                    System admin
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Super admin
+                  </div>
+                </div>
+              </button>
+
+              {/* Profile Menu Dropdown */}
+              {profileMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40 animate-in fade-in zoom-in-95">
+                  <div className="px-4 py-2 border-b border-slate-100">
+                    <div className="text-xs font-bold text-slate-900">System admin</div>
+                    <div className="text-[11px] text-slate-400">National Administrator</div>
+                  </div>
+                  <Link
+                    to="/"
+                    onClick={() => setProfileMenuOpen(false)}
+                    className="block px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 font-medium"
+                  >
+                    Public dashboard
+                  </Link>
+                  <Link
+                    to="/office/dashboard"
+                    onClick={() => setProfileMenuOpen(false)}
+                    className="block px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 font-medium"
+                  >
+                    Office admin view
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout()
+                      nav('/login')
+                    }}
+                    className="w-full text-left px-4 py-2 text-xs text-red-600 hover:bg-red-50 font-semibold border-t border-slate-100 mt-1"
+                  >
+                    Log out
+                  </button>
+                </div>
+              )}
+            </div>
+          </header>
+
+          {/* Main Body */}
+          <main className="p-4 sm:p-6 lg:p-8 flex-1 max-w-[1600px] w-full bg-[#f8fafc]">
+            <Outlet />
+          </main>
+        </div>
+      </div>
+    )
+  }
+
+  // Office Admin Layout matching mockup 1:1
+  return (
+    <div className="min-h-screen flex bg-[#f8fafc] text-slate-900 antialiased font-sans">
+      {/* Left Sidebar */}
+      <aside className="w-56 sm:w-60 bg-white border-r border-slate-200/80 p-5 flex flex-col gap-6 shrink-0 z-20">
+        {/* Brand Logo */}
+        <Link to="/office/dashboard" className="block">
+          <Logo />
+        </Link>
+
+        {/* Sidebar Nav Links */}
+        <nav className="flex flex-col gap-1.5">
+          {links.map((l) => (
+            <NavLink
+              key={l.to}
+              to={l.to}
+              className={({ isActive }) =>
+                `px-3.5 py-2.5 flex items-center rounded-xl text-sm transition-colors ${
+                  isActive
+                    ? 'bg-[#ccfbf1] text-[#115e59] font-semibold'
+                    : 'text-slate-700 hover:bg-slate-100/80 font-medium'
+                }`
+              }
+            >
+              {l.label}
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+
+      {/* Main Content Area + Top Header */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top Navbar */}
+        <header className="bg-white border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 sticky top-0 z-30 shadow-2xs">
+          {/* Left: Department Dropdown Pill */}
+          <div className="relative" ref={deptRef}>
+            <button
+              type="button"
+              onClick={() => setDeptDropdownOpen((o) => !o)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 transition-colors shadow-2xs"
+            >
+              <span className="w-5 h-5 rounded-full bg-[#0f766e] text-white flex items-center justify-center text-[10px] font-bold">
+                {currentDept.id}
+              </span>
+              <span className="text-xs sm:text-sm font-semibold tracking-tight">
+                {currentDept.office}
+              </span>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className={`text-slate-400 transition-transform ${deptDropdownOpen ? 'rotate-180' : ''}`}
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+
+            {/* Department Dropdown Menu */}
+            {deptDropdownOpen && (
+              <div className="absolute left-0 mt-2 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40 animate-in fade-in zoom-in-95">
+                <div className="px-3.5 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                  Switch Department Office
+                </div>
+                {DEPARTMENTS.map((dept) => (
+                  <button
+                    key={dept.id}
+                    type="button"
+                    onClick={() => handleSwitchDept(dept.id)}
+                    className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between transition-colors ${
+                      dept.id === currentDeptId
+                        ? 'bg-teal-50 text-[#0f766e] font-bold'
+                        : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-semibold">{dept.office}</div>
+                      <div className="text-[10px] text-slate-400">{dept.name}</div>
+                    </div>
+                    {dept.id === currentDeptId && (
+                      <span className="w-2 h-2 rounded-full bg-[#0f766e]" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Center: Search Box */}
+          <form
+            onSubmit={handleSearchSubmit}
+            className="flex-1 max-w-xs sm:max-w-md hidden md:block"
+          >
+            <div className="relative">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search tickets, locations, crews"
+                className="w-full bg-[#f8fafc] border border-slate-200/90 rounded-xl px-4 py-1.5 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 focus:bg-white transition-all"
+              />
+            </div>
+          </form>
+
+          {/* Right Header Controls */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Language Switcher */}
+            <div className="flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => handleLanguageChange('en')}
+                className={`px-2 py-0.5 rounded-md transition-colors ${
+                  lang === 'en'
+                    ? 'bg-[#0f766e] text-white shadow-2xs font-bold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="English"
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLanguageChange('si')}
+                className={`px-2 py-0.5 rounded-md transition-colors ${
+                  lang === 'si'
+                    ? 'bg-[#0f766e] text-white shadow-2xs font-bold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="සිංහල"
+              >
+                සිං
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLanguageChange('ta')}
+                className={`px-2 py-0.5 rounded-md transition-colors ${
+                  lang === 'ta'
+                    ? 'bg-[#0f766e] text-white shadow-2xs font-bold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+                title="தமிழ்"
+              >
+                தமி
+              </button>
+            </div>
+
+            {/* Notification Bell */}
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => setNotifOpen((o) => !o)}
+                aria-label="Office notifications"
+                className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 relative transition-colors shadow-2xs"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {unreadNotifCount > 0 && (
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white absolute top-1 right-1" />
+                )}
+              </button>
+
+              {/* Notification Popover */}
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl py-3 z-40 animate-in fade-in zoom-in-95">
+                  <div className="px-4 pb-2 border-b border-slate-100 flex items-center justify-between">
+                    <span className="text-sm font-bold text-slate-900">Office Alerts</span>
+                    {unreadNotifCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllNotifsRead}
+                        className="text-xs font-semibold text-[#0f766e] hover:underline"
+                      >
+                        Mark read
+                      </button>
+                    )}
+                  </div>
+                  <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                    {notifications.map((n) => (
+                      <div
+                        key={n.id}
+                        className={`px-4 py-2.5 text-xs ${n.unread ? 'bg-teal-50/40' : ''}`}
+                      >
+                        <p className="font-medium text-slate-800 leading-snug">{n.text}</p>
+                        <p className="text-[11px] text-slate-400 mt-1">{n.time}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* User Profile Pill / Menu */}
+            <div className="relative" ref={profileRef}>
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((o) => !o)}
+                className="flex items-center gap-2.5 pl-1.5 pr-2 py-1 rounded-xl hover:bg-slate-50 transition-colors"
+              >
+                {/* Blue circular avatar with 'MF' */}
+                <div className="w-9 h-9 rounded-full bg-[#2563eb] text-white font-bold text-xs flex items-center justify-center shadow-2xs">
+                  MF
+                </div>
+                <div className="text-left hidden sm:block leading-tight">
+                  <div className="text-xs sm:text-sm font-bold text-slate-900">
+                    M. Fernando
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Office admin
+                  </div>
+                </div>
+              </button>
+
+              {/* Profile Menu Dropdown */}
+              {profileMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40 animate-in fade-in zoom-in-95">
+                  <div className="px-4 py-2 border-b border-slate-100">
+                    <div className="text-xs font-bold text-slate-900">M. Fernando</div>
+                    <div className="text-[11px] text-slate-400">{currentDept.office}</div>
+                  </div>
+                  <Link
+                    to="/office/settings"
+                    onClick={() => setProfileMenuOpen(false)}
+                    className="block px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 font-medium"
+                  >
+                    Office settings
+                  </Link>
+                  <Link
+                    to="/"
+                    onClick={() => setProfileMenuOpen(false)}
+                    className="block px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 font-medium"
+                  >
+                    Public dashboard
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout()
+                      nav('/login')
+                    }}
+                    className="w-full text-left px-4 py-2 text-xs text-red-600 hover:bg-red-50 font-semibold border-t border-slate-100 mt-1"
+                  >
+                    Log out
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Main Workspace Body */}
+        <main className="p-4 sm:p-6 lg:p-8 flex-1 max-w-[1600px] w-full">
+          <Outlet context={{ dept: currentDeptId, lang }} />
+        </main>
+      </div>
+    </div>
+  )
+}

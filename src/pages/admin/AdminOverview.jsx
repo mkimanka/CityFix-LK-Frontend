@@ -1,0 +1,333 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { SUPERADMIN_DATA } from '../../data/superadminData.js'
+
+export default function AdminOverview() {
+  const [data, setData] = useState(SUPERADMIN_DATA)
+  const [timeframe, setTimeframe] = useState('Monthly summary')
+  const [exportModalOpen, setExportModalOpen] = useState(false)
+  const [toastMsg, setToastMsg] = useState(null)
+
+  const showToast = (msg) => {
+    setToastMsg(msg)
+    setTimeout(() => setToastMsg(null), 3500)
+  }
+
+  const handleExport = (type) => {
+    setExportModalOpen(false)
+    showToast(`System overview report exported as ${type} successfully.`)
+  }
+
+  const maxCategoryCount = 4200
+
+  return (
+    <div className="space-y-5 sm:space-y-6">
+      {/* Toast Feedback */}
+      {toastMsg && (
+        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
+      {/* Page Header: Title, Subtitle, and Export Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            System overview
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            All authorities and offices across Sri Lanka, in one view.
+          </p>
+        </div>
+
+        {/* Action Controls matching mockup */}
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <select
+            value={timeframe}
+            onChange={(e) => {
+              setTimeframe(e.target.value)
+              showToast(`Timeframe updated to ${e.target.value}`)
+            }}
+            className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs sm:text-sm rounded-xl px-3.5 py-2 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 cursor-pointer"
+          >
+            <option value="Monthly summary">Monthly summary</option>
+            <option value="Quarterly overview">Quarterly overview</option>
+            <option value="Year-to-date audit">Year-to-date audit</option>
+          </select>
+
+          <button
+            type="button"
+            onClick={() => handleExport('PDF')}
+            className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs sm:text-sm rounded-xl px-3.5 py-2 shadow-2xs transition cursor-pointer"
+          >
+            PDF
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setExportModalOpen(true)}
+            className="bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-sm rounded-xl px-4 py-2 shadow-xs transition cursor-pointer"
+          >
+            Export report
+          </button>
+        </div>
+      </div>
+
+      {/* Row 1: 4 KPI Cards matching mockup */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        {/* Card 1: Total reports */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
+          <span className="text-xs sm:text-sm font-medium text-slate-500">Total reports</span>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+            {data.kpis.totalReports}
+          </div>
+          <span className="text-xs font-semibold text-emerald-700 mt-1 block">
+            {data.kpis.reportsWeeklyChange}
+          </span>
+        </div>
+
+        {/* Card 2: Resolved */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
+          <span className="text-xs sm:text-sm font-medium text-slate-500">Resolved</span>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+            {data.kpis.resolvedPercentage}
+          </div>
+          <span className="text-xs text-slate-400 mt-1 block">
+            {data.kpis.resolvedCount}
+          </span>
+        </div>
+
+        {/* Card 3: Active offices */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
+          <span className="text-xs sm:text-sm font-medium text-slate-500">Active offices</span>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+            {data.kpis.activeOffices}
+          </div>
+          <span className="text-xs text-slate-400 mt-1 block">
+            {data.kpis.activeOfficesNote}
+          </span>
+        </div>
+
+        {/* Card 4: Registered users */}
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
+          <span className="text-xs sm:text-sm font-medium text-slate-500">Registered users</span>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+            {data.kpis.registeredUsers}
+          </div>
+          <span className="text-xs text-slate-400 mt-1 block">
+            {data.kpis.staffAccounts}
+          </span>
+        </div>
+      </div>
+
+      {/* Row 2: Full-width SLA Breaches Alert Banner */}
+      <div className="bg-[#fee2e2]/40 border border-[#fca5a5] rounded-2xl p-5 sm:p-6 shadow-2xs">
+        <span className="text-xs sm:text-sm font-semibold text-[#991b1b]">SLA breaches</span>
+        <div className="text-3xl sm:text-4xl font-bold tracking-tight text-[#b91c1c] mt-1.5">
+          {data.kpis.slaBreaches}
+        </div>
+        <span className="text-xs text-[#991b1b]/80 mt-1 block">
+          {data.kpis.slaBreachesNote}
+        </span>
+      </div>
+
+      {/* Row 3: Two-Column Section (Authorities Compared on Left + Reports by Category on Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        {/* Left: Authorities compared Table */}
+        <div className="lg:col-span-8 bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
+          <div>
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-4">
+              Authorities compared
+            </h2>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead>
+                  <tr className="bg-slate-50/80 text-slate-600 rounded-lg">
+                    <th className="py-2.5 px-3 rounded-l-lg font-semibold">Authority</th>
+                    <th className="py-2.5 px-3 font-semibold text-right sm:text-left">Open</th>
+                    <th className="py-2.5 px-3 font-semibold text-right sm:text-left">Resolved</th>
+                    <th className="py-2.5 px-3 font-semibold text-right sm:text-left">Avg time</th>
+                    <th className="py-2.5 px-3 rounded-r-lg font-semibold text-right">SLA met</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {data.authorities.map((auth) => (
+                    <tr
+                      key={auth.id}
+                      className="hover:bg-slate-50/80 transition-colors"
+                    >
+                      <td className="py-3 px-3 font-semibold text-slate-900">
+                        {auth.name}
+                      </td>
+                      <td className="py-3 px-3 text-slate-700 font-medium text-right sm:text-left">
+                        {auth.open}
+                      </td>
+                      <td className="py-3 px-3 text-slate-700 font-medium text-right sm:text-left">
+                        {auth.resolved}
+                      </td>
+                      <td className="py-3 px-3 text-slate-700 font-medium text-right sm:text-left">
+                        {auth.avgTime}
+                      </td>
+                      <td className="py-3 px-3 text-right">
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                            auth.slaMetScore >= 90
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : auth.slaMetScore >= 80
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {auth.slaMet}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Reports by category Horizontal Bar Chart */}
+        <div className="lg:col-span-4 bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs flex flex-col justify-between">
+          <div>
+            <div className="mb-4">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Reports by category
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                All offices, all time
+              </p>
+            </div>
+
+            {/* Horizontal Bars */}
+            <div className="space-y-3.5 pt-1">
+              {data.categories.map((cat) => {
+                const barWidthPercent = (cat.countNum / maxCategoryCount) * 100
+
+                return (
+                  <div key={cat.name} className="flex items-center gap-3 text-xs sm:text-sm">
+                    {/* Category Label */}
+                    <span className="w-20 text-slate-700 font-medium truncate text-right">
+                      {cat.name}
+                    </span>
+
+                    {/* Teal Horizontal Bar */}
+                    <div className="flex-1 bg-slate-100 rounded-md h-5 overflow-hidden flex items-center">
+                      <div
+                        className="bg-[#0f766e] h-full rounded-md transition-all duration-300"
+                        style={{ width: `${barWidthPercent}%` }}
+                      />
+                    </div>
+
+                    {/* Value */}
+                    <span className="w-12 text-slate-900 font-bold text-right">
+                      {cat.count}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Row 4: Platform Health Card matching mockup */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs">
+        <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-4">
+          Platform health
+        </h2>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-center">
+          {/* AI engine */}
+          <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span className="text-xs sm:text-sm text-slate-600 font-medium">AI engine</span>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+              {data.platformHealth.aiEngine}
+            </span>
+          </div>
+
+          {/* Database */}
+          <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span className="text-xs sm:text-sm text-slate-600 font-medium">Database</span>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+              {data.platformHealth.database}
+            </span>
+          </div>
+
+          {/* Notifications */}
+          <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span className="text-xs sm:text-sm text-slate-600 font-medium">Notifications</span>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+              {data.platformHealth.notifications}
+            </span>
+          </div>
+
+          {/* AI accuracy */}
+          <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+            <span className="text-xs sm:text-sm text-slate-600 font-medium">AI accuracy</span>
+            <span className="font-bold text-slate-900 text-sm sm:text-base">
+              {data.platformHealth.aiAccuracy}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Export Report Modal */}
+      {exportModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95">
+            <h3 className="text-base font-bold text-slate-900 mb-1">
+              Export System Overview
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Download national metrics, authority comparison, and platform health reports.
+            </p>
+
+            <div className="space-y-2 mb-5">
+              <button
+                type="button"
+                onClick={() => handleExport('PDF')}
+                className="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 font-semibold text-xs flex items-center justify-between transition"
+              >
+                <span>National Executive Summary (PDF)</span>
+                <span className="text-slate-400">.pdf</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExport('Excel')}
+                className="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 font-semibold text-xs flex items-center justify-between transition"
+              >
+                <span>Authority Performance Metrics (Excel)</span>
+                <span className="text-slate-400">.xlsx</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExport('CSV')}
+                className="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 font-semibold text-xs flex items-center justify-between transition"
+              >
+                <span>Raw Ticket & SLA Dataset (CSV)</span>
+                <span className="text-slate-400">.csv</span>
+              </button>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setExportModalOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

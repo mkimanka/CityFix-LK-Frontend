@@ -1,0 +1,572 @@
+import { useState, useRef } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { DEPARTMENTS, getDept } from '../../data/departments.js'
+import { ENGINEER_PROFILES, findTaskById } from '../../data/engineerTasks.js'
+
+const SEVERITY_STYLE = {
+  Critical: 'bg-red-100 text-red-700',
+  Medium: 'bg-amber-100 text-amber-800',
+  Low: 'bg-emerald-100 text-emerald-700',
+}
+
+const STATUS_STYLE = {
+  Assigned: 'bg-blue-100 text-blue-700',
+  'In progress': 'bg-amber-100 text-amber-800',
+  Completed: 'bg-emerald-100 text-emerald-700',
+  'Transfer requested': 'bg-red-100 text-red-700',
+}
+
+export default function TaskDetail() {
+  const { id } = useParams()
+  const { user } = useAuth()
+  const deptId = user?.dept || 'RDA'
+  const task = findTaskById(id, deptId)
+  const dept = getDept(task.dept || deptId)
+  const profile = ENGINEER_PROFILES[task.dept || deptId] || ENGINEER_PROFILES.RDA
+
+  const [status, setStatus] = useState(task.status)
+  const [beforePhotoUrl, setBeforePhotoUrl] = useState(null)
+  const [afterPhotoUrl, setAfterPhotoUrl] = useState(null)
+  const [workNotes, setWorkNotes] = useState('')
+  const [bannerMsg, setBannerMsg] = useState(null)
+  const [transferOpen, setTransferOpen] = useState(false)
+  const [transferDept, setTransferDept] = useState(
+    DEPARTMENTS.find((d) => d.id !== dept.id)?.id || 'NWSDB'
+  )
+  const [transferReason, setTransferReason] = useState('')
+
+  const uploadSectionRef = useRef(null)
+  const beforeInputRef = useRef(null)
+  const afterCameraRef = useRef(null)
+  const afterUploadRef = useRef(null)
+
+  const coordsText = `${task.coords.lat.toFixed(4)} N, ${task.coords.lng.toFixed(4)} E`
+
+  const flashBanner = (msg, tone = 'success') => {
+    setBannerMsg({ msg, tone })
+    setTimeout(() => setBannerMsg(null), 3500)
+  }
+
+  const handleStartAndScroll = () => {
+    if (status === 'Assigned') {
+      setStatus('In progress')
+      flashBanner('Work started — status updated to In progress.')
+    }
+    uploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const handleBeforeFile = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setBeforePhotoUrl(URL.createObjectURL(file))
+    flashBanner('Before photo updated.')
+  }
+
+  const handleAfterFile = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setAfterPhotoUrl(URL.createObjectURL(file))
+    if (status === 'Assigned') setStatus('In progress')
+    flashBanner('After photo attached with GPS & timestamp.')
+  }
+
+  const handleMarkCompleted = (e) => {
+    e.preventDefault()
+    setStatus('Completed')
+    flashBanner('Proof of work submitted for verification! Task marked as completed.')
+  }
+
+  const handleSaveDraft = () => {
+    flashBanner('Draft saved locally with attached photos and notes.')
+  }
+
+  const handleTransferSubmit = (e) => {
+    e.preventDefault()
+    const targetOffice = getDept(transferDept).office
+    setStatus('Transfer requested')
+    setTransferOpen(false)
+    setTransferReason('')
+    flashBanner(`Transfer request sent to office admin for reassignment to ${targetOffice}.`, 'warn')
+  }
+
+  const workStarted = status === 'In progress' || status === 'Completed'
+  const proofSubmitted = status === 'Completed'
+
+  return (
+    <div className="flex flex-col">
+      {/* Hidden File Inputs */}
+      <input
+        ref={beforeInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={handleBeforeFile}
+        className="hidden"
+      />
+      <input
+        ref={afterCameraRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={handleAfterFile}
+        className="hidden"
+      />
+      <input
+        ref={afterUploadRef}
+        type="file"
+        accept="image/*"
+        onChange={handleAfterFile}
+        className="hidden"
+      />
+
+      {/* Back Link */}
+      <Link
+        to="/engineer/tasks"
+        className="text-xs sm:text-[13px] font-semibold text-[#0f766e] hover:text-[#115e59] hover:underline inline-flex items-center gap-1 self-start mb-1.5"
+      >
+        Back to my tasks
+      </Link>
+
+      {/* Title & Status Badges Row */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 leading-tight">
+            {task.title}
+          </h1>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+              SEVERITY_STYLE[task.severity] || 'bg-slate-100 text-slate-700'
+            }`}
+          >
+            {task.severity}
+          </span>
+          <span
+            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+              STATUS_STYLE[status] || 'bg-slate-100 text-slate-700'
+            }`}
+          >
+            {status}
+          </span>
+          <span className="text-xs sm:text-sm font-medium text-slate-500">{task.id}</span>
+        </div>
+
+        {bannerMsg && (
+          <div
+            className={`text-xs font-semibold px-3.5 py-2 rounded-xl border shadow-2xs ${
+              bannerMsg.tone === 'warn'
+                ? 'bg-amber-50 border-amber-200 text-amber-800'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            }`}
+          >
+            ✓ {bannerMsg.msg}
+          </div>
+        )}
+      </div>
+
+      {/* Main 2-Column Layout */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT COLUMN (~65% / 8 cols) */}
+        <div className="lg:col-span-8 flex flex-col gap-4">
+          {/* Card 1: Citizen Photo & Map Preview */}
+          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="h-[200px] sm:h-[220px] rounded-xl bg-[#cbd5e1]/85 flex items-center justify-center text-xs sm:text-sm font-medium text-slate-700">
+                Citizen photo
+              </div>
+              <div className="h-[200px] sm:h-[220px] rounded-xl bg-[#e2e8f0]/90 flex items-center justify-center text-xs sm:text-sm font-medium text-slate-700 text-center px-3">
+                Map: {coordsText}
+              </div>
+            </div>
+          </section>
+
+          {/* Card 2: Description */}
+          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5">
+            <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 mb-2">
+              Description
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {task.description}
+            </p>
+          </section>
+
+          {/* Card 3: Progress Timeline */}
+          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5">
+            <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 mb-3.5">
+              Progress
+            </h2>
+            <ul className="space-y-3">
+              <li className="flex items-start gap-3">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
+                <div>
+                  <div className="text-xs sm:text-[13px] text-slate-800">
+                    <strong className="font-bold text-slate-900">Reported</strong> by citizen
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{task.reportedTime}</div>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
+                <div>
+                  <div className="text-xs sm:text-[13px] text-slate-800">
+                    <strong className="font-bold text-slate-900">AI classified</strong> as {task.category}, {task.severity}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{task.reportedTime}</div>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
+                <div>
+                  <div className="text-xs sm:text-[13px] text-slate-800">
+                    <strong className="font-bold text-slate-900">Assigned</strong> to {profile.crew} by {profile.supervisor}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">{task.assignedTime}</div>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${
+                    workStarted ? 'bg-emerald-600' : 'bg-slate-300'
+                  }`}
+                />
+                <div>
+                  <div className="text-xs sm:text-[13px] font-bold text-slate-900">
+                    Work in progress
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    {workStarted ? 'Started just now' : 'Not started'}
+                  </div>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-3">
+                <span
+                  className={`w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${
+                    proofSubmitted ? 'bg-emerald-600' : 'bg-slate-300'
+                  }`}
+                />
+                <div>
+                  <div className="text-xs sm:text-[13px] font-bold text-slate-900">
+                    Proof verified
+                  </div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    {proofSubmitted ? 'Sent for office verification' : 'Waiting'}
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          {/* Card 4: Upload Proof of Work */}
+          <form
+            ref={uploadSectionRef}
+            onSubmit={handleMarkCompleted}
+            className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 scroll-mt-20"
+          >
+            <h2 className="text-sm sm:text-[15px] font-bold text-slate-900">
+              Upload proof of work
+            </h2>
+            <p className="text-xs text-slate-500 mt-1 mb-4">
+              Add a before and an after photo, then send for verification.
+            </p>
+
+            {/* Before & After Photo Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {/* Before Photo */}
+              <div>
+                <div className="text-xs font-bold text-slate-800 mb-2">Before photo</div>
+                <div className="h-[175px] rounded-xl bg-[#cbd5e1]/85 flex items-center justify-center overflow-hidden relative">
+                  {beforePhotoUrl ? (
+                    <img
+                      src={beforePhotoUrl}
+                      alt="Before work preview"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-xs font-medium text-slate-700 px-3 text-center">
+                      {task.beforeLabel}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 mt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => beforeInputRef.current?.click()}
+                    className="h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors"
+                  >
+                    Retake
+                  </button>
+                  <div className="h-9 rounded-lg bg-emerald-100/90 text-emerald-700 text-xs font-semibold flex items-center justify-center">
+                    Added
+                  </div>
+                </div>
+              </div>
+
+              {/* After Photo */}
+              <div>
+                <div className="text-xs font-bold text-slate-800 mb-2">After photo</div>
+                <div
+                  onClick={() => afterUploadRef.current?.click()}
+                  className="h-[175px] rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/80 hover:bg-slate-100/70 flex flex-col items-center justify-center gap-2 cursor-pointer overflow-hidden relative transition-colors"
+                >
+                  {afterPhotoUrl ? (
+                    <img
+                      src={afterPhotoUrl}
+                      alt="After work preview"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <>
+                      <svg
+                        width="22"
+                        height="22"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#475569"
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+                        <circle cx="12" cy="13" r="3" />
+                      </svg>
+                      <span className="text-xs font-medium text-slate-600 px-3 text-center">
+                        Take or upload the after photo
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2 mt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => afterCameraRef.current?.click()}
+                    className="h-9 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-semibold transition-colors"
+                  >
+                    Take photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => afterUploadRef.current?.click()}
+                    className="h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors"
+                  >
+                    Upload
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* GPS & Timestamp Pills */}
+            <div className="flex flex-wrap items-center gap-2 mt-4">
+              <span className="bg-blue-100/80 text-blue-700 text-[11px] font-semibold px-3 py-1 rounded-full">
+                GPS {coordsText}
+              </span>
+              <span className="bg-blue-100/80 text-blue-700 text-[11px] font-semibold px-3 py-1 rounded-full">
+                Timestamp added automatically
+              </span>
+            </div>
+
+            {/* Work Notes */}
+            <div className="mt-4">
+              <label
+                htmlFor="engineer-work-notes"
+                className="block text-xs font-bold text-slate-800 mb-1.5"
+              >
+                Work notes
+              </label>
+              <textarea
+                id="engineer-work-notes"
+                rows={3}
+                value={workNotes}
+                onChange={(e) => setWorkNotes(e.target.value)}
+                placeholder="Materials used, anything the verifier should know"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e] resize-y"
+              />
+            </div>
+
+            {/* Bottom Action Buttons */}
+            <div className="flex flex-wrap items-center gap-2.5 mt-4">
+              <button
+                type="submit"
+                className="h-10 px-5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-sm shadow-2xs transition-colors"
+              >
+                Mark as completed
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveDraft}
+                className="h-10 px-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs sm:text-sm transition-colors"
+              >
+                Save draft
+              </button>
+            </div>
+          </form>
+        </div>
+
+        {/* RIGHT COLUMN (~35% / 4 cols) */}
+        <div className="lg:col-span-4 flex flex-col gap-4">
+          {/* SLA Remaining Card */}
+          <section
+            className={`rounded-2xl border shadow-2xs p-4 sm:p-5 ${
+              task.slaAtRisk && status !== 'Completed'
+                ? 'bg-[#fee2e2]/80 border-red-300/90'
+                : 'bg-white border-slate-200/80'
+            }`}
+          >
+            <div
+              className={`text-xs font-semibold ${
+                task.slaAtRisk && status !== 'Completed' ? 'text-red-700' : 'text-slate-500'
+              }`}
+            >
+              SLA remaining
+            </div>
+            <div
+              className={`text-2xl sm:text-[26px] font-extrabold tracking-tight mt-0.5 ${
+                task.slaAtRisk && status !== 'Completed' ? 'text-red-800' : 'text-slate-900'
+              }`}
+            >
+              {status === 'Completed' ? 'Completed' : task.slaRemaining}
+            </div>
+            <div
+              className={`text-xs mt-0.5 ${
+                task.slaAtRisk && status !== 'Completed' ? 'text-red-700/90' : 'text-slate-500'
+              }`}
+            >
+              {status === 'Completed' ? 'Proof sent for verification' : task.dueLabel}
+            </div>
+          </section>
+
+          {/* Details Card */}
+          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5">
+            <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 mb-3">
+              Details
+            </h2>
+            <dl className="space-y-2.5 text-xs sm:text-[13px]">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500 font-medium">Category</dt>
+                <dd className="font-bold text-slate-900 text-right">{task.category}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500 font-medium">Severity</dt>
+                <dd className="font-bold text-slate-900 text-right">{task.severityScore}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500 font-medium">Address</dt>
+                <dd className="font-bold text-slate-900 text-right">{task.shortAddress}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500 font-medium">Distance</dt>
+                <dd className="font-bold text-slate-900 text-right">{task.distance}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-500 font-medium">Office</dt>
+                <dd className="font-bold text-slate-900 text-right">{dept.office}</dd>
+              </div>
+            </dl>
+          </section>
+
+          {/* 3 Stacked Full-Width Action Buttons */}
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={handleStartAndScroll}
+              className="w-full h-11 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-sm shadow-2xs transition-colors"
+            >
+              Start work and upload proof
+            </button>
+
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${task.coords.lat},${task.coords.lng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full h-11 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs sm:text-sm inline-flex items-center justify-center transition-colors"
+            >
+              Navigate to location
+            </a>
+
+            <button
+              type="button"
+              onClick={() => setTransferOpen(true)}
+              className="w-full h-11 rounded-xl bg-white hover:bg-red-50/70 border border-red-300 text-red-600 font-semibold text-xs sm:text-sm transition-colors"
+            >
+              Cannot fix, ask admin to transfer
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Request Transfer Modal */}
+      {transferOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
+          onClick={() => setTransferOpen(false)}
+        >
+          <form
+            onSubmit={handleTransferSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200"
+          >
+            <h3 className="text-lg font-bold text-slate-900">Ask admin to transfer</h3>
+            <p className="text-xs text-slate-500 mt-1 mb-4">
+              If this issue belongs to another authority or requires specialist equipment, request a reassignment for {task.id}.
+            </p>
+
+            <div className="space-y-3.5">
+              <div>
+                <label htmlFor="transfer-dept" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Recommended authority
+                </label>
+                <select
+                  id="transfer-dept"
+                  value={transferDept}
+                  onChange={(e) => setTransferDept(e.target.value)}
+                  className="w-full h-10 rounded-xl border border-slate-200 px-3 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e]"
+                >
+                  {DEPARTMENTS.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.office}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="transfer-reason" className="block text-xs font-semibold text-slate-700 mb-1">
+                  Reason for transfer
+                </label>
+                <textarea
+                  id="transfer-reason"
+                  rows={3}
+                  required
+                  value={transferReason}
+                  onChange={(e) => setTransferReason(e.target.value)}
+                  placeholder="e.g., Sub-surface water pipe burst underneath the asphalt — requires NWSDB repair first."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e]"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2.5 mt-5">
+              <button
+                type="submit"
+                className="flex-1 h-10 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs sm:text-sm transition-colors"
+              >
+                Send transfer request
+              </button>
+              <button
+                type="button"
+                onClick={() => setTransferOpen(false)}
+                className="h-10 px-4 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs sm:text-sm hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,97 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import ProtectedRoute from './components/ProtectedRoute.jsx'
+import TopNavLayout from './layouts/TopNavLayout.jsx'
+import SidebarLayout from './layouts/SidebarLayout.jsx'
+import { PageStub } from './components/ui.jsx'
+import Login from './pages/auth/Login.jsx'
+import Register from './pages/auth/Register.jsx'
+import PublicDashboard from './pages/public/PublicDashboard.jsx'
+import CitizenHome from './pages/citizen/CitizenHome.jsx'
+import ReportIssue from './pages/citizen/ReportIssue.jsx'
+import MyReports from './pages/citizen/MyReports.jsx'
+import AccountPage from './pages/citizen/AccountPage.jsx'
+import MyTasks from './pages/engineer/MyTasks.jsx'
+import TaskDetail from './pages/engineer/TaskDetail.jsx'
+import CompletedTasks from './pages/engineer/CompletedTasks.jsx'
+import EngineerMapView from './pages/engineer/EngineerMapView.jsx'
+import OfficeDashboard from './pages/office/OfficeDashboard.jsx'
+import OfficeTickets from './pages/office/OfficeTickets.jsx'
+import OfficeTicketDetail from './pages/office/TicketDetail.jsx'
+import OfficeCrews from './pages/office/OfficeCrews.jsx'
+import AdminOverview from './pages/admin/AdminOverview.jsx'
+import AdminOffices from './pages/admin/AdminOffices.jsx'
+import AdminUsers from './pages/admin/AdminUsers.jsx'
+import AdminSystem from './pages/admin/AdminSystem.jsx'
+
+const citizenLinks = [
+  { to: '/citizen/home', label: 'Home' },
+  { to: '/citizen/report', label: 'Report issue' },
+  { to: '/citizen/reports', label: 'My reports' },
+]
+const engineerLinks = [
+  { to: '/engineer/tasks', label: 'My tasks' },
+  { to: '/engineer/completed', label: 'Completed' },
+  { to: '/engineer/map', label: 'Map view' },
+]
+const officeLinks = [
+  { to: '/office/dashboard', label: 'Dashboard' },
+  { to: '/office/tickets', label: 'Tickets' },
+  { to: '/office/crews', label: 'Crews' },
+  { to: '/office/settings', label: 'Settings' },
+]
+const adminLinks = [
+  { to: '/admin/overview', label: 'Overview' },
+  { to: '/admin/offices', label: 'Offices' },
+  { to: '/admin/users', label: 'Users and roles' },
+  { to: '/admin/system', label: 'System' },
+]
+
+// Replace each PageStub with a real page component as you build it.
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<PublicDashboard />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+
+      <Route element={<ProtectedRoute role="citizen" />}>
+        <Route element={<TopNavLayout links={citizenLinks} />}>
+          <Route path="/citizen/home" element={<CitizenHome />} />
+          <Route path="/citizen/report" element={<ReportIssue />} />
+          <Route path="/citizen/reports" element={<MyReports />} />
+          <Route path="/citizen/account" element={<AccountPage />} />
+        </Route>
+      </Route>
+
+      <Route element={<ProtectedRoute role="engineer" />}>
+        <Route element={<TopNavLayout links={engineerLinks} />}>
+          <Route path="/engineer/tasks" element={<MyTasks />} />
+          <Route path="/engineer/tasks/:id" element={<TaskDetail />} />
+          <Route path="/engineer/completed" element={<CompletedTasks />} />
+          <Route path="/engineer/map" element={<EngineerMapView />} />
+        </Route>
+      </Route>
+
+      <Route element={<ProtectedRoute role="office" />}>
+        <Route element={<SidebarLayout links={officeLinks} title="Office admin" />}>
+          <Route path="/office/dashboard" element={<OfficeDashboard />} />
+          <Route path="/office/tickets" element={<OfficeTickets />} />
+          <Route path="/office/tickets/:id" element={<OfficeTicketDetail />} />
+          <Route path="/office/crews" element={<OfficeCrews />} />
+          <Route path="/office/settings" element={<PageStub title="Settings" note="Manage department profile, SLA thresholds, and crew dispatch rules." />} />
+        </Route>
+      </Route>
+
+      <Route element={<ProtectedRoute role="admin" />}>
+        <Route element={<SidebarLayout links={adminLinks} dark title="Super admin" />}>
+          <Route path="/admin/overview" element={<AdminOverview />} />
+          <Route path="/admin/offices" element={<AdminOffices />} />
+          <Route path="/admin/users" element={<AdminUsers />} />
+          <Route path="/admin/system" element={<AdminSystem />} />
+        </Route>
+      </Route>
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}

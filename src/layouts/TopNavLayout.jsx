@@ -1,0 +1,309 @@
+import { useState, useRef, useEffect } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext.jsx'
+import { getDept, getRole } from '../data/departments.js'
+import { Logo } from '../components/ui.jsx'
+import { CITIZEN_NOTIFICATIONS, CITIZEN_I18N } from '../data/citizenData.js'
+import { ENGINEER_PROFILES } from '../data/engineerTasks.js'
+import { changeLanguage } from '../utils/translator.js'
+
+function getProfileMeta(user) {
+  if (user?.role === 'engineer') {
+    const profile = ENGINEER_PROFILES[user.dept] || ENGINEER_PROFILES.RDA
+    const customName =
+      user.name && user.name.toLowerCase() !== 'engineer' ? user.name : profile.name
+    const parts = customName.trim().split(/\s+/)
+    const initials =
+      parts.length >= 2
+        ? (parts[0][0] + parts[1][0]).toUpperCase()
+        : profile.initials
+    return { name: customName, initials, crew: profile.crew }
+  }
+
+  if (!user?.name || user.name.toLowerCase() === 'citizen') {
+    return { name: 'Nimal Perera', initials: 'NP', crew: null }
+  }
+  const parts = user.name.trim().split(/\s+/)
+  const initials =
+    parts.length >= 2
+      ? (parts[0][0] + parts[1][0]).toUpperCase()
+      : parts[0].slice(0, 2).toUpperCase()
+  return { name: user.name, initials, crew: null }
+}
+
+// Header navigation: used by Citizen and Field engineer.
+export default function TopNavLayout({ links }) {
+  const { user, logout } = useAuth()
+  const nav = useNavigate()
+  const location = useLocation()
+  const isAccountPage = location.pathname === '/citizen/account'
+  const isEngineer = user?.role === 'engineer'
+  const staff = getRole(user.role)?.staff
+  const profile = getProfileMeta(user)
+  const dept = staff ? getDept(user.dept) : null
+
+  const [lang, setLang] = useState(() => localStorage.getItem('cityfix_lang') || 'en')
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [notifications, setNotifications] = useState(CITIZEN_NOTIFICATIONS)
+  const dropdownRef = useRef(null)
+
+  const handleLanguageChange = (newLang) => {
+    setLang(newLang)
+    changeLanguage(newLang)
+  }
+
+  const unreadCount = notifications.filter((n) => n.unread).length
+  const t = CITIZEN_I18N[lang] || CITIZEN_I18N.en
+
+  // Close popovers when clicking outside
+  useEffect(() => {
+    const handleClick = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setNotifOpen(false)
+        setMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [])
+
+  const getLinkLabel = (l) => {
+    if (l.to === '/citizen/home') return t.navHome
+    if (l.to === '/citizen/report') return t.navReport
+    if (l.to === '/citizen/reports') return t.navMyReports
+    return l.label
+  }
+
+  const markAllRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f8fafc] flex flex-col">
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-wrap items-center justify-between gap-4">
+          {/* Left: Logo + optional Role Badge + Nav Links */}
+          <div className="flex items-center gap-4 sm:gap-6">
+            <div className="flex items-center gap-3">
+              <Link to={staff ? '/engineer/tasks' : '/citizen/home'}>
+                <Logo />
+              </Link>
+              {isEngineer && (
+                <span className="px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
+                  Field engineer
+                </span>
+              )}
+            </div>
+
+            <nav className="flex items-center gap-1.5">
+              {links.map((l) => (
+                <NavLink
+                  key={l.to}
+                  to={l.to}
+                  className={({ isActive }) =>
+                    `min-h-9 px-3.5 sm:px-4 flex items-center rounded-[10px] text-sm transition-colors ${
+                      isActive
+                        ? 'bg-[#ccfbf1] text-[#115e59] font-semibold'
+                        : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium'
+                    }`
+                  }
+                >
+                  {getLinkLabel(l)}
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+
+          {/* Right Controls */}
+          <div className="flex items-center gap-2 sm:gap-2.5" ref={dropdownRef}>
+            {isEngineer ? (
+              /* Engineer Header Right: Department Pill + Blue Avatar */
+              <>
+                {dept && (
+                  <span className="px-3.5 py-1.5 rounded-full bg-slate-100/90 border border-slate-200/70 text-slate-800 text-xs font-semibold hidden sm:inline-flex items-center">
+                    {dept.office}
+                  </span>
+                )}
+              </>
+            ) : (
+              /* Citizen Header Right: Language Switcher + Notification Bell */
+              <>
+                <div className="flex items-center gap-1 text-xs font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => handleLanguageChange('en')}
+                    className={`h-9 px-3 rounded-[9px] transition-colors ${
+                      lang === 'en'
+                        ? 'bg-[#0f766e] text-white font-bold shadow-2xs'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                    title="English"
+                  >
+                    EN
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLanguageChange('si')}
+                    className={`h-9 px-3 rounded-[9px] transition-colors ${
+                      lang === 'si'
+                        ? 'bg-[#0f766e] text-white font-bold shadow-2xs'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                    title="සිංහල"
+                  >
+                    සිං
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLanguageChange('ta')}
+                    className={`h-9 px-2.5 rounded-[9px] transition-colors ${
+                      lang === 'ta'
+                        ? 'bg-[#0f766e] text-white font-bold shadow-2xs'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                    title="தமிழ்"
+                  >
+                    தமி
+                  </button>
+                </div>
+
+                {/* Notification Bell */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotifOpen((o) => !o)
+                      setMenuOpen(false)
+                    }}
+                    aria-label="Notifications"
+                    className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 relative transition-colors"
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    </svg>
+                    {unreadCount > 0 && (
+                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white absolute top-1.5 right-1.5" />
+                    )}
+                  </button>
+
+                  {notifOpen && (
+                    <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl py-3 z-40">
+                      <div className="px-4 pb-2 border-b border-slate-100 flex items-center justify-between">
+                        <span className="text-sm font-bold text-slate-900">Notifications</span>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={markAllRead}
+                            className="text-xs font-semibold text-[#0f766e] hover:underline"
+                          >
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+                      <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                        {notifications.map((n) => (
+                          <div
+                            key={n.id}
+                            className={`px-4 py-2.5 text-xs ${n.unread ? 'bg-teal-50/40' : ''}`}
+                          >
+                            <p className="font-medium text-slate-800 leading-snug">{n.title}</p>
+                            <p className="text-[11px] text-slate-400 mt-1">{n.time}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="px-4 pt-2 border-t border-slate-100">
+                        <Link
+                          to="/citizen/account?tab=notifications"
+                          onClick={() => setNotifOpen(false)}
+                          className="text-xs font-semibold text-[#0f766e] hover:underline"
+                        >
+                          View all notifications →
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* User Avatar Circle (Blue SP for Engineer, Teal NP for Citizen) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen((o) => !o)
+                  setNotifOpen(false)
+                }}
+                aria-label="Account menu"
+                className={`w-10 h-10 rounded-full text-white font-bold text-sm flex items-center justify-center shadow-2xs transition-all ${
+                  isEngineer
+                    ? 'bg-[#2563eb] hover:bg-[#1d4ed8]'
+                    : `bg-[#0f766e] hover:bg-[#115e59] ${
+                        isAccountPage ? 'ring-4 ring-[#99f6e4]/90' : ''
+                      }`
+                }`}
+              >
+                {profile.initials}
+              </button>
+
+              {menuOpen && (
+                <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40">
+                  <div className="px-4 py-2 border-b border-slate-100">
+                    <div className="text-sm font-bold text-slate-900">{profile.name}</div>
+                    <div className="text-xs text-slate-500">
+                      {isEngineer
+                        ? `${profile.crew} · ${dept?.office}`
+                        : 'Citizen account'}
+                    </div>
+                  </div>
+                  {!staff && (
+                    <Link
+                      to="/citizen/account"
+                      onClick={() => setMenuOpen(false)}
+                      className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 font-medium"
+                    >
+                      Account & notifications
+                    </Link>
+                  )}
+                  <Link
+                    to="/"
+                    onClick={() => setMenuOpen(false)}
+                    className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 font-medium"
+                  >
+                    Public dashboard
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout()
+                      nav('/login')
+                    }}
+                    className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 font-semibold border-t border-slate-100 mt-1"
+                  >
+                    Log out
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-5 sm:py-6 flex-1">
+        <Outlet context={{ lang, setLang }} />
+      </main>
+    </div>
+  )
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CityFix LK</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Sinhala:wght@400;600&family=Noto+Sans+Tamil:wght@400;600&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <!-- Hidden container for Google Translate element -->
+    <div id="google_translate_element" style="display: none;"></div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+    <style>
+      /* Hide top Google Translate banner frame to keep UI pristine */
+      .goog-te-banner-frame.skiptranslate,
+      .goog-te-gadget-icon,
+      .skiptranslate:not(#google_translate_element) {
+        display: none !important;
+      }
+      body {
+        top: 0px !important;
+      }
+      /* Ensure fonts render crisp in Sinhala and Tamil */
+      .translated-ltr, .translated-rtl {
+        font-family: 'Inter', 'Noto Sans Sinhala', 'Noto Sans Tamil', sans-serif !important;
+      }
+    </style>
+  </body>
+</html>
