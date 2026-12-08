@@ -84,7 +84,7 @@ export default function TopNavLayout({ links }) {
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
         <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-wrap items-center justify-between gap-4">
           {/* Left: Logo + optional Role Badge + Nav Links */}
-          <div className="flex items-center gap-4 sm:gap-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-4 sm:gap-6">
             <div className="flex items-center gap-3">
               <Link to={staff ? '/engineer/tasks' : '/citizen/home'}>
                 <Logo />
@@ -96,7 +96,7 @@ export default function TopNavLayout({ links }) {
               )}
             </div>
 
-            <nav className="flex items-center gap-1.5">
+            <nav className="flex min-w-0 flex-wrap items-center gap-1.5">
               {links.map((l) => (
                 <NavLink
                   key={l.to}

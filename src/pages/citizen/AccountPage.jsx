@@ -215,7 +215,7 @@ export default function AccountPage() {
     notifFilter === 'unread' ? notifications.filter((n) => n.unread) : notifications
 
   return (
-    <div className="flex flex-col">
+    <div className="flex min-w-0 flex-col">
       {/* Page Title */}
       <div className="mb-5">
         <h1 className="text-2xl sm:text-[32px] font-bold tracking-tight text-slate-900 leading-tight">
@@ -253,9 +253,9 @@ export default function AccountPage() {
       </div>
 
       {/* Main 2-Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
         {/* LEFT COLUMN (~65% / 8 cols) */}
-        <div className="lg:col-span-8 flex flex-col gap-5">
+        <div className="min-w-0 md:col-span-1 lg:col-span-8 flex flex-col gap-5">
           {activeTab === 'profile' ? (
             <>
               {/* Profile Card */}
@@ -268,7 +268,7 @@ export default function AccountPage() {
                   <div className="w-16 h-16 rounded-full bg-[#0f766e] text-white text-xl font-bold flex items-center justify-center shrink-0 shadow-2xs">
                     {getInitials(fullName)}
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <h2 className="text-lg font-bold text-slate-900 leading-snug">
                       {fullName || 'Nimal Perera'}
                     </h2>
@@ -292,7 +292,7 @@ export default function AccountPage() {
                       type="text"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      className="h-11 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e]"
+                      className="w-full min-w-0 h-11 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e]"
                     />
                   </div>
 
@@ -308,7 +308,7 @@ export default function AccountPage() {
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      className="h-11 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e]"
+                      className="w-full min-w-0 h-11 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e]"
                     />
                   </div>
                 </div>
@@ -325,7 +325,7 @@ export default function AccountPage() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="h-11 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e]"
+                    className="w-full min-w-0 h-11 rounded-xl border border-slate-200 px-3.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e]"
                   />
                 </div>
 
@@ -361,14 +361,14 @@ export default function AccountPage() {
                 <div className="flex flex-wrap items-center gap-3 mt-5">
                   <button
                     type="submit"
-                    className="h-11 px-5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-sm shadow-2xs transition-colors"
+                    className="w-full sm:w-auto h-11 px-5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-sm shadow-2xs transition-colors"
                   >
                     {t.saveChanges}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPwModalOpen(true)}
-                    className="h-11 px-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-sm transition-colors"
+                    className="w-full sm:w-auto h-11 px-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-sm transition-colors"
                   >
                     {t.changePassword}
                   </button>
@@ -580,7 +580,7 @@ export default function AccountPage() {
         </div>
 
         {/* RIGHT COLUMN (~35% / 4 cols): My impact, Badges, Log out */}
-        <div className="lg:col-span-4 flex flex-col gap-4">
+        <div className="min-w-0 md:col-span-1 lg:col-span-4 flex flex-col gap-4">
           {/* My impact Card */}
           <section className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5">
             <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 mb-3.5">
