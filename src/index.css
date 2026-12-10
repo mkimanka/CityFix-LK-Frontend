@@ -13,3 +13,34 @@
 }
 
 body { @apply bg-surface text-ink font-sans; margin: 0; }
+
+/* Clean pill labels for Leaflet Western Province heatmap */
+.leaflet-tooltip.cityfix-map-label {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 9999px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  color: #0f172a;
+  font-family: "Inter", "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  padding: 2px 8px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.leaflet-tooltip.cityfix-map-label::before {
+  display: none;
+}
+
+/* Show only major hubs in full Western Province view; show all district labels when zoomed to a district */
+[data-region="all"] .leaflet-tooltip.cityfix-label-minor {
+  display: none !important;
+}
+
+[data-region="Colombo"] .leaflet-tooltip.cityfix-map-label:not(.cityfix-district-Colombo),
+[data-region="Gampaha"] .leaflet-tooltip.cityfix-map-label:not(.cityfix-district-Gampaha),
+[data-region="Kalutara"] .leaflet-tooltip.cityfix-map-label:not(.cityfix-district-Kalutara) {
+  display: none !important;
+}
