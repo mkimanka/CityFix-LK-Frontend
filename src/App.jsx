@@ -1,3 +1,4 @@
+import { Component } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import TopNavLayout from './layouts/TopNavLayout.jsx'
@@ -46,9 +47,42 @@ const adminLinks = [
   { to: '/admin/system', label: 'System' },
 ]
 
+class AppErrorBoundary extends Component {
+  constructor(props) {
+    super(props)
+    this.state = { error: null }
+  }
+  static getDerivedStateFromError(error) {
+    return { error }
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 shadow-sm text-center">
+            <h2 className="text-lg font-bold text-slate-900">Something went wrong</h2>
+            <p className="text-xs text-slate-500 mt-1.5 break-words">
+              {this.state.error?.message || 'Unexpected rendering error'}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 px-5 py-2.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white text-sm font-semibold transition-colors"
+            >
+              Reload page
+            </button>
+          </div>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
 // Replace each PageStub with a real page component as you build it.
 export default function App() {
   return (
+    <AppErrorBoundary>
     <Routes>
       <Route path="/" element={<PublicDashboard />} />
       <Route path="/login" element={<Login />} />
@@ -93,5 +127,6 @@ export default function App() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </AppErrorBoundary>
   )
 }

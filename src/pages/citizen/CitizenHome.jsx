@@ -108,9 +108,11 @@ export default function CitizenHome() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
         <div>
           <h1 className="text-2xl sm:text-[32px] font-bold tracking-tight text-slate-900 leading-tight">
-            {t.greeting}, {firstName}
+            <span>{`${t.greeting}, ${firstName}`}</span>
           </h1>
-          <p className="text-sm text-slate-500 mt-1">{t.subtitle}</p>
+          <p className="text-sm text-slate-500 mt-1">
+            <span>{t.subtitle}</span>
+          </p>
         </div>
 
         <Link
@@ -169,7 +171,11 @@ export default function CitizenHome() {
               title="Click to change search radius"
               className="text-xs sm:text-[13px] text-slate-600 hover:text-slate-900 transition-colors"
             >
-              {t.searchRadius}: <strong className="font-bold text-slate-900">{currentRadius.label}</strong>
+              <span>{t.searchRadius}</span>
+              <span>: </span>
+              <strong className="font-bold text-slate-900">
+                <span>{currentRadius.label}</span>
+              </strong>
             </button>
 
             <div className="flex items-center gap-2.5">
@@ -198,7 +204,7 @@ export default function CitizenHome() {
             </div>
           </div>
 
-          {/* Interactive Street Grid Map */}
+          {/* Interactive Street Map */}
           <NearbyIssuesMap
             issues={filteredIssues}
             selectedIssueId={selectedIssue?.id}
@@ -206,6 +212,7 @@ export default function CitizenHome() {
             onSelectIssue={(issue) => setSelectedIssue(issue)}
             onHoverIssue={(id) => setHoveredIssueId(id)}
             youAreHereLabel={t.youAreHere}
+            radiusM={currentRadius.value}
           />
 
           {/* Legend Row */}
@@ -275,7 +282,7 @@ export default function CitizenHome() {
                         {issue.title}
                       </h3>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        {issue.distanceText} · {issue.upvotes} {t.upvotes}
+                        <span>{`${issue.distanceText} · ${issue.upvotes} ${t.upvotes}`}</span>
                       </p>
 
                       {/* Severity & Status Badges */}

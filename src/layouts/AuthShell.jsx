@@ -4,18 +4,18 @@ import authCityBg from '../assets/auth-city-bg.svg'
 export default function AuthShell({ headline, text, footer, bgImage = authCityBg, children }) {
   return (
     <div className="min-h-screen flex flex-wrap">
-      <div className="relative flex-[1_1_560px] min-w-0 bg-brand text-white p-10 sm:p-16 flex flex-col justify-between gap-12 overflow-hidden">
-        {/* Background Image */}
+      <div className="relative flex-[1_1_560px] min-w-0 bg-brand text-white p-10 sm:p-16 flex flex-col gap-10 sm:gap-12 overflow-hidden">
+        {/* Background Image anchored to bottom so skyline sits neatly below upper text */}
         <img
           src={bgImage}
           alt=""
           aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
+          className="absolute inset-0 w-full h-full object-cover object-bottom pointer-events-none select-none"
         />
-        {/* Teal Gradient Overlay for crisp text contrast */}
+        {/* Teal Gradient Scrim keeping upper text crisp while letting skyline shine below */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-br from-[#0f766e]/80 via-[#0f766e]/65 to-[#042f2e]/85 pointer-events-none"
+          className="absolute inset-0 bg-gradient-to-b from-[#042f2e]/75 via-[#0f766e]/35 to-[#042f2e]/65 pointer-events-none"
         />
 
         {/* Foreground Brand Content */}
@@ -26,14 +26,14 @@ export default function AuthShell({ headline, text, footer, bgImage = authCityBg
           <span className="text-[22px] font-bold tracking-tight">CityFix LK</span>
         </div>
 
-        <div className="relative z-10 max-w-[520px] flex flex-col gap-5">
-          <h1 className="text-4xl sm:text-[56px] sm:leading-[60px] font-bold tracking-[-1.5px] drop-shadow-xs">
+        <div className="relative z-10 max-w-[520px] flex flex-col gap-4 mt-8 sm:mt-14 mb-auto">
+          <h1 className="text-4xl sm:text-[54px] sm:leading-[58px] font-bold tracking-[-1.5px] drop-shadow-sm">
             {headline}
           </h1>
-          <p className="text-base sm:text-lg leading-7 text-brand-soft">{text}</p>
+          <p className="text-base sm:text-lg leading-7 text-white/90 drop-shadow-xs">{text}</p>
         </div>
 
-        <p className="relative z-10 text-sm text-brand-soft">{footer}</p>
+        <p className="relative z-10 text-sm text-brand-soft mt-auto">{footer}</p>
       </div>
 
       <div className="flex-[1_1_520px] min-w-0 bg-surface px-8 sm:px-12 py-10 flex items-center justify-center">

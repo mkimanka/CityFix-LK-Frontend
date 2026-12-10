@@ -34,12 +34,12 @@ export const DEPARTMENT_OFFICE_DATA = {
       { name: 'Other', percentage: 8, color: '#d97706', count: 9 },
     ],
     mapPins: [
-      { id: 'CF-1042', x: 28, y: 38, priority: 'Critical', color: '#dc2626', title: 'Pothole on Pannipitiya Rd' },
-      { id: 'CF-1040', x: 72, y: 32, priority: 'Medium', color: '#d97706', title: 'Road damage, Kaduwela Rd' },
-      { id: 'CF-1033', x: 72, y: 52, priority: 'Low', color: '#16a34a', title: 'Pothole, Malabe Junction' },
-      { id: 'CF-1027', x: 28, y: 72, priority: 'Medium', color: '#d97706', title: 'Pothole, Battaramulla' },
-      { id: 'CF-1021', x: 50, y: 72, priority: 'Low', color: '#16a34a', title: 'Cracked road edge, Rajagiriya' },
-      { id: 'CF-1018', x: 92, y: 72, priority: 'Critical', color: '#dc2626', title: 'Deep crater, Nawala Rd' },
+      { id: 'CF-1042', x: 28, y: 38, lat: 6.8905, lng: 79.9183, priority: 'Critical', color: '#dc2626', title: 'Pothole on Pannipitiya Rd' },
+      { id: 'CF-1040', x: 72, y: 32, lat: 6.9042, lng: 79.9546, priority: 'Medium', color: '#d97706', title: 'Road damage, Kaduwela Rd' },
+      { id: 'CF-1033', x: 72, y: 52, lat: 6.9061, lng: 79.9612, priority: 'Low', color: '#16a34a', title: 'Pothole, Malabe Junction' },
+      { id: 'CF-1027', x: 28, y: 72, lat: 6.9016, lng: 79.9224, priority: 'Medium', color: '#d97706', title: 'Pothole, Battaramulla' },
+      { id: 'CF-1021', x: 50, y: 72, lat: 6.9105, lng: 79.8925, priority: 'Low', color: '#16a34a', title: 'Cracked road edge, Rajagiriya' },
+      { id: 'CF-1018', x: 92, y: 72, lat: 6.8938, lng: 79.8861, priority: 'Critical', color: '#dc2626', title: 'Deep crater, Nawala Rd' },
     ],
     slaAtRisk: [
       {
@@ -115,10 +115,10 @@ export const DEPARTMENT_OFFICE_DATA = {
       { name: 'Low pressure', percentage: 12, color: '#d97706', count: 11 },
     ],
     mapPins: [
-      { id: 'CF-1038', x: 28, y: 38, priority: 'Critical', color: '#dc2626', title: 'Pipe burst, Kotte Junction' },
-      { id: 'CF-1033', x: 72, y: 32, priority: 'Medium', color: '#d97706', title: 'Valve chamber seepage, Beddagana' },
-      { id: 'CF-1024', x: 50, y: 72, priority: 'Low', color: '#16a34a', title: 'Low pressure, Pagoda Rd' },
-      { id: 'CF-1015', x: 92, y: 72, priority: 'Medium', color: '#d97706', title: 'Service line leak, Nugegoda' },
+      { id: 'CF-1038', x: 28, y: 38, lat: 6.8891, lng: 79.9054, priority: 'Critical', color: '#dc2626', title: 'Pipe burst, Kotte Junction' },
+      { id: 'CF-1033', x: 72, y: 32, lat: 6.8852, lng: 79.9141, priority: 'Medium', color: '#d97706', title: 'Valve chamber seepage, Beddagana' },
+      { id: 'CF-1024', x: 50, y: 72, lat: 6.8868, lng: 79.9008, priority: 'Low', color: '#16a34a', title: 'Low pressure, Pagoda Rd' },
+      { id: 'CF-1015', x: 92, y: 72, lat: 6.8725, lng: 79.8920, priority: 'Medium', color: '#d97706', title: 'Service line leak, Nugegoda' },
     ],
     slaAtRisk: [
       {
@@ -185,9 +185,9 @@ export const DEPARTMENT_OFFICE_DATA = {
       { name: 'Damaged pole', percentage: 14, color: '#d97706', count: 11 },
     ],
     mapPins: [
-      { id: 'CF-1040', x: 28, y: 38, priority: 'Critical', color: '#dc2626', title: 'Dark lamp, Jubilee Post' },
-      { id: 'CF-1035', x: 72, y: 52, priority: 'Medium', color: '#d97706', title: 'Flickering post, Temple Rd' },
-      { id: 'CF-1011', x: 50, y: 72, priority: 'Low', color: '#16a34a', title: 'Streetlight outage, Nawala Rd' },
+      { id: 'CF-1040', x: 28, y: 38, lat: 6.8732, lng: 79.9038, priority: 'Critical', color: '#dc2626', title: 'Dark lamp, Jubilee Post' },
+      { id: 'CF-1035', x: 72, y: 52, lat: 6.8952, lng: 79.9094, priority: 'Medium', color: '#d97706', title: 'Flickering post, Temple Rd' },
+      { id: 'CF-1011', x: 50, y: 72, lat: 6.8938, lng: 79.8861, priority: 'Low', color: '#16a34a', title: 'Streetlight outage, Nawala Rd' },
     ],
     slaAtRisk: [
       {
@@ -246,10 +246,10 @@ export const DEPARTMENT_OFFICE_DATA = {
       { name: 'Fallen tree', percentage: 12, color: '#d97706', count: 14 },
     ],
     mapPins: [
-      { id: 'CF-1031', x: 28, y: 38, priority: 'Medium', color: '#d97706', title: 'Garbage dump, Canal Bank' },
-      { id: 'CF-1027', x: 72, y: 32, priority: 'Medium', color: '#d97706', title: 'Blocked drain, Kotte Rd' },
-      { id: 'CF-1014', x: 72, y: 52, priority: 'Critical', color: '#dc2626', title: 'Overflowing bin, Battaramulla' },
-      { id: 'CF-1001', x: 50, y: 72, priority: 'Low', color: '#16a34a', title: 'Clogged gully, Narahenpita' },
+      { id: 'CF-1031', x: 28, y: 38, lat: 6.8878, lng: 79.9012, priority: 'Medium', color: '#d97706', title: 'Garbage dump, Canal Bank' },
+      { id: 'CF-1027', x: 72, y: 32, lat: 6.9070, lng: 79.8825, priority: 'Medium', color: '#d97706', title: 'Blocked drain, Kotte Rd' },
+      { id: 'CF-1014', x: 72, y: 52, lat: 6.9016, lng: 79.9224, priority: 'Critical', color: '#dc2626', title: 'Overflowing bin, Battaramulla' },
+      { id: 'CF-1001', x: 50, y: 72, lat: 6.8985, lng: 79.8780, priority: 'Low', color: '#16a34a', title: 'Clogged gully, Narahenpita' },
     ],
     slaAtRisk: [
       {

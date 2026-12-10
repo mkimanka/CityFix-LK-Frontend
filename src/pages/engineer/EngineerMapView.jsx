@@ -88,7 +88,7 @@ export default function EngineerMapView() {
 
   const [selectedTaskId, setSelectedTaskId] = useState(null)
   const [hoveredTaskId, setHoveredTaskId] = useState(null)
-  const [mapMode, setMapMode] = useState('stylized') // 'stylized' | 'leaflet'
+  const [mapMode, setMapMode] = useState('leaflet') // 'stylized' | 'leaflet'
 
   const activeTask = mappedTasks.find(
     (t) => t.id === (hoveredTaskId || selectedTaskId)
@@ -113,7 +113,7 @@ export default function EngineerMapView() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Map Container */}
         <div className="lg:col-span-7 xl:col-span-8">
-          <div className="relative w-full rounded-2xl overflow-hidden border border-slate-200/90 bg-[#edf3f0] shadow-2xs">
+          <div className="relative isolate z-0 w-full rounded-2xl overflow-hidden border border-slate-200/90 bg-[#edf3f0] shadow-2xs">
             {/* View Mode Toggle (Stylized Mockup vs Live Leaflet) */}
             <div className="absolute top-3.5 right-3.5 z-20 flex items-center bg-white/95 backdrop-blur-xs p-1 rounded-xl border border-slate-200 shadow-2xs text-xs font-medium">
               <button

@@ -23,7 +23,7 @@ export default function Login() {
     <AuthShell
       headline="Report. Track. Fix."
       text="Tell your council about potholes, water leaks, garbage and broken streetlights. We route every report to the right office and keep you updated until it is fixed."
-      footer="Colombo · Kandy · Galle · Pita Kotte">
+      footer="Western Province">
       <form onSubmit={submit} className="flex flex-col gap-5">
         <div>
           <h2 className="text-[32px] font-bold tracking-tight mb-1.5">Welcome back</h2>
