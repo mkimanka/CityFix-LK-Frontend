@@ -31,11 +31,12 @@ export default function PublicDashboard() {
   const currentHotspots = HOTSPOTS.map((spot) => {
     let factor = 1.0
     if (selectedCategory !== 'all') {
+      const issueText = spot.primaryIssue.toLowerCase()
       const match =
-        (selectedCategory === 'potholes' && spot.primaryIssue.toLowerCase().includes('road')) ||
-        (selectedCategory === 'water' && spot.primaryIssue.toLowerCase().includes('water')) ||
-        (selectedCategory === 'garbage' && spot.primaryIssue.toLowerCase().includes('garbage')) ||
-        (selectedCategory === 'streetlight' && spot.primaryIssue.toLowerCase().includes('light'))
+        (selectedCategory === 'potholes' && (issueText.includes('road') || issueText.includes('pothole'))) ||
+        (selectedCategory === 'water' && issueText.includes('water')) ||
+        (selectedCategory === 'garbage' && issueText.includes('garbage')) ||
+        (selectedCategory === 'streetlight' && issueText.includes('light'))
       factor = match ? 1.15 : 0.6
     }
     const scaledOpen = Math.max(2, Math.round(spot.openIssues * factor))
@@ -404,7 +405,7 @@ export default function PublicDashboard() {
                   to="/citizen/report"
                   className="flex-1 py-2 px-3 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs text-center transition-colors shadow-2xs"
                 >
-                  Report issue in {selectedArea.name}
+                  <span>{`Report issue in ${selectedArea.name}`}</span>
                 </Link>
                 <button
                   type="button"
