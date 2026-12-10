@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENTS, getDept } from '../../data/departments.js'
 import { ENGINEER_PROFILES, findTaskById } from '../../data/engineerTasks.js'
+import LocationPinMap from '../../components/LocationPinMap.jsx'
 
 const SEVERITY_STYLE = {
   Critical: 'bg-red-100 text-red-700',
@@ -174,9 +175,17 @@ export default function TaskDetail() {
               <div className="h-[200px] sm:h-[220px] rounded-xl bg-[#cbd5e1]/85 flex items-center justify-center text-xs sm:text-sm font-medium text-slate-700">
                 Citizen photo
               </div>
-              <div className="h-[200px] sm:h-[220px] rounded-xl bg-[#e2e8f0]/90 flex items-center justify-center text-xs sm:text-sm font-medium text-slate-700 text-center px-3">
-                Map: {coordsText}
-              </div>
+              <LocationPinMap
+                lat={task.coords.lat}
+                lng={task.coords.lng}
+                color={
+                  task.severity === 'Critical'
+                    ? '#dc2626'
+                    : task.severity === 'Medium'
+                    ? '#d97706'
+                    : '#2563eb'
+                }
+              />
             </div>
           </section>
 

@@ -38,9 +38,11 @@ export const NEARBY_ISSUES = [
     location: 'Pannipitiya Rd, near Pita Kotte junction',
     description:
       'Deep pothole right in the left lane causing vehicles to swerve abruptly during morning rush hour.',
-    // Map coordinates on 596x450 grid
+    // Map coordinates on 596x450 grid + real Pita Kotte coordinates
     mapX: 178,
     mapY: 99,
+    lat: 6.8904,
+    lng: 79.9088,
     featured: true,
   },
   {
@@ -60,6 +62,8 @@ export const NEARBY_ISSUES = [
       'Clean water leaking steadily from an underground main pipe onto the pavement and road shoulder.',
     mapX: 406,
     mapY: 178,
+    lat: 6.8886,
+    lng: 79.9052,
     featured: true,
   },
   {
@@ -79,6 +83,8 @@ export const NEARBY_ISSUES = [
       'Uncollected household waste bags piling up beside the canal bridge, attracting stray dogs.',
     mapX: 303,
     mapY: 168,
+    lat: 6.8855,
+    lng: 79.9045,
     featured: true,
   },
   {
@@ -98,6 +104,8 @@ export const NEARBY_ISSUES = [
       'Two consecutive LED streetlights stopped working, leaving the pedestrian crossing dark at night.',
     mapX: 117,
     mapY: 284,
+    lat: 6.8952,
+    lng: 79.9094,
     featured: true,
   },
   // Additional markers visible on the map (shown in list when clicking "View all")
@@ -118,6 +126,8 @@ export const NEARBY_ISSUES = [
       'Concrete stormwater drain cover broke open on the side of the road creating a hazard for cyclists.',
     mapX: 477,
     mapY: 263,
+    lat: 6.8868,
+    lng: 79.9108,
     featured: false,
   },
   {
@@ -137,6 +147,8 @@ export const NEARBY_ISSUES = [
       'Steady seepage from a roadside valve chamber pooling along the curb.',
     mapX: 532,
     mapY: 99,
+    lat: 6.8850,
+    lng: 79.9135,
     featured: false,
   },
   {
@@ -156,6 +168,8 @@ export const NEARBY_ISSUES = [
       'Overhead streetlamp flickers intermittently after 7 PM.',
     mapX: 350,
     mapY: 344,
+    lat: 6.8836,
+    lng: 79.9038,
     featured: false,
   },
   {
@@ -175,6 +189,8 @@ export const NEARBY_ISSUES = [
       'Public recycling bin at the bus halt has been full for two days.',
     mapX: 232,
     mapY: 391,
+    lat: 6.8965,
+    lng: 79.9040,
     featured: false,
   },
 ]

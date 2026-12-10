@@ -1,7 +1,20 @@
-import { useState, useMemo } from 'react'
+import { Fragment, useState, useMemo, useEffect } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
+import { MapContainer, TileLayer, CircleMarker, useMap } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENT_OFFICE_DATA } from '../../data/officeData.js'
+
+function FitOfficePins({ pins }) {
+  const map = useMap()
+  useEffect(() => {
+    const valid = pins.filter((p) => p.lat && p.lng)
+    if (valid.length === 0) return
+    const bounds = valid.map((p) => [p.lat, p.lng])
+    map.fitBounds(bounds, { padding: [26, 26], maxZoom: 14 })
+  }, [map, pins])
+  return null
+}
 
 export default function OfficeDashboard() {
   const { user } = useAuth()
@@ -287,118 +300,77 @@ export default function OfficeDashboard() {
             </Link>
           </div>
 
-          {/* Stylized Street Grid matching mockup */}
-          <div className="relative w-full h-[180px] sm:h-[195px] rounded-xl overflow-hidden bg-white select-none border border-slate-100 p-2">
-            <svg
-              viewBox="0 0 340 180"
-              className="w-full h-full"
-              preserveAspectRatio="xMidYMid meet"
-              role="img"
-              aria-label="Map of open tickets"
+          {/* Live Leaflet Map of Department Open Tickets */}
+          <div className="relative isolate z-0 w-full h-[200px] sm:h-[220px] rounded-xl overflow-hidden bg-slate-100 select-none border border-slate-200/80">
+            <MapContainer
+              center={[6.895, 79.91]}
+              zoom={12}
+              minZoom={11}
+              maxZoom={16}
+              scrollWheelZoom={false}
+              style={{ height: '100%', width: '100%' }}
             >
-              {/* Background Roads (white corridors) */}
-              <rect width="340" height="180" fill="#ffffff" />
+              <FitOfficePins pins={data.mapPins} />
+              <TileLayer
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
+              {data.mapPins.map((pin) => {
+                const isActive =
+                  hoveredMapPin?.id === pin.id || selectedMapPin?.id === pin.id
+                return (
+                  <Fragment key={pin.id}>
+                    <CircleMarker
+                      center={[pin.lat || 6.895, pin.lng || 79.91]}
+                      radius={isActive ? 15 : 12}
+                      pathOptions={{
+                        stroke: false,
+                        fillColor: pin.color,
+                        fillOpacity: 0.24,
+                        interactive: false,
+                      }}
+                    />
+                    <CircleMarker
+                      center={[pin.lat || 6.895, pin.lng || 79.91]}
+                      radius={isActive ? 9 : 7}
+                      pathOptions={{
+                        color: '#ffffff',
+                        weight: 2,
+                        fillColor: pin.color,
+                        fillOpacity: 1,
+                      }}
+                      eventHandlers={{
+                        mouseover: () => setHoveredMapPin(pin),
+                        mouseout: () => setHoveredMapPin(null),
+                        click: () => setSelectedMapPin(pin),
+                      }}
+                    />
+                  </Fragment>
+                )
+              })}
+            </MapContainer>
 
-              {/* City Blocks (soft grey rounded blocks, 3 rows × 2 cols matching mockup) */}
-              <g fill="#e8edf2">
-                {/* Row 1 */}
-                <rect x="10" y="8" width="95" height="42" rx="4" />
-                <rect x="115" y="8" width="105" height="42" rx="4" />
-                <rect x="230" y="8" width="100" height="42" rx="4" />
-
-                {/* Row 2 */}
-                <rect x="10" y="58" width="95" height="42" rx="4" />
-                <rect x="115" y="58" width="105" height="42" rx="4" />
-                <rect x="230" y="58" width="100" height="42" rx="4" />
-
-                {/* Row 3 */}
-                <rect x="10" y="108" width="95" height="42" rx="4" />
-                <rect x="115" y="108" width="105" height="42" rx="4" />
-                <rect x="230" y="108" width="100" height="42" rx="4" />
-              </g>
-
-              {/* Map Pins on the Streets matching exact positions from screenshot */}
-              {/* Pin 1: Red (Critical) on left vertical street between Row 1 and 2 */}
-              <g
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredMapPin(data.mapPins[0])}
-                onMouseLeave={() => setHoveredMapPin(null)}
-                onClick={() => setSelectedMapPin(data.mapPins[0])}
+            {/* Hover / Selected Tooltip for Map Pin */}
+            <div
+              className={`absolute bottom-2 left-2 right-2 z-[1000] bg-slate-900/95 text-white px-3 py-1.5 rounded-lg text-xs flex items-center justify-between shadow-lg transition-opacity duration-150 notranslate ${
+                hoveredMapPin || selectedMapPin
+                  ? 'opacity-100 pointer-events-auto'
+                  : 'opacity-0 pointer-events-none'
+              }`}
+              translate="no"
+            >
+              <span className="truncate">
+                <span>{(hoveredMapPin || selectedMapPin)?.id || ''}</span>
+                <span> · </span>
+                <span>{(hoveredMapPin || selectedMapPin)?.title || ''}</span>
+              </span>
+              <Link
+                to={`/office/tickets/${(hoveredMapPin || selectedMapPin)?.id || ''}`}
+                className="text-teal-300 font-semibold ml-2 shrink-0 hover:underline"
               >
-                <circle cx="108" cy="46" r="6.5" fill="#dc2626" />
-                <circle cx="108" cy="46" r="11" fill="#dc2626" fillOpacity="0.2" />
-              </g>
-
-              {/* Pin 2: Amber (Medium) at upper center cross street */}
-              <g
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredMapPin(data.mapPins[1])}
-                onMouseLeave={() => setHoveredMapPin(null)}
-                onClick={() => setSelectedMapPin(data.mapPins[1])}
-              >
-                <circle cx="224" cy="38" r="6.5" fill="#d97706" />
-                <circle cx="224" cy="38" r="11" fill="#d97706" fillOpacity="0.2" />
-              </g>
-
-              {/* Pin 3: Green (Low) in center street */}
-              <g
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredMapPin(data.mapPins[2])}
-                onMouseLeave={() => setHoveredMapPin(null)}
-                onClick={() => setSelectedMapPin(data.mapPins[2])}
-              >
-                <circle cx="224" cy="74" r="6.5" fill="#16a34a" />
-                <circle cx="224" cy="74" r="11" fill="#16a34a" fillOpacity="0.2" />
-              </g>
-
-              {/* Pin 4: Amber (Medium) at lower-left */}
-              <g
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredMapPin(data.mapPins[3])}
-                onMouseLeave={() => setHoveredMapPin(null)}
-                onClick={() => setSelectedMapPin(data.mapPins[3])}
-              >
-                <circle cx="68" cy="104" r="6.5" fill="#d97706" />
-                <circle cx="68" cy="104" r="11" fill="#d97706" fillOpacity="0.2" />
-              </g>
-
-              {/* Pin 5: Green (Low) at lower-center */}
-              <g
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredMapPin(data.mapPins[4] || data.mapPins[2])}
-                onMouseLeave={() => setHoveredMapPin(null)}
-                onClick={() => setSelectedMapPin(data.mapPins[4] || data.mapPins[2])}
-              >
-                <circle cx="168" cy="104" r="6.5" fill="#16a34a" />
-                <circle cx="168" cy="104" r="11" fill="#16a34a" fillOpacity="0.2" />
-              </g>
-
-              {/* Pin 6: Red (Critical) at lower-right */}
-              <g
-                className="cursor-pointer"
-                onMouseEnter={() => setHoveredMapPin(data.mapPins[5] || data.mapPins[0])}
-                onMouseLeave={() => setHoveredMapPin(null)}
-                onClick={() => setSelectedMapPin(data.mapPins[5] || data.mapPins[0])}
-              >
-                <circle cx="282" cy="104" r="6.5" fill="#dc2626" />
-                <circle cx="282" cy="104" r="11" fill="#dc2626" fillOpacity="0.2" />
-              </g>
-            </svg>
-
-            {/* Hover Tooltip for Map Pin */}
-            {(hoveredMapPin || selectedMapPin) && (
-              <div className="absolute bottom-2 left-2 right-2 bg-slate-900 text-white px-3 py-1.5 rounded-lg text-xs flex items-center justify-between shadow-lg">
-                <span className="truncate">
-                  {(hoveredMapPin || selectedMapPin).id} · {(hoveredMapPin || selectedMapPin).title}
-                </span>
-                <Link
-                  to={`/office/tickets/${(hoveredMapPin || selectedMapPin).id}`}
-                  className="text-teal-300 font-semibold ml-2 shrink-0 hover:underline"
-                >
-                  View
-                </Link>
-              </div>
-            )}
+                <span>View</span>
+              </Link>
+            </div>
           </div>
         </div>
 

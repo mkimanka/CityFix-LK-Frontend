@@ -1,5 +1,55 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { MapContainer, TileLayer, CircleMarker, useMap, useMapEvents } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
+
+function formatNominatimAddress(data, lat, lng) {
+  const addr = data?.address || {}
+  const primary =
+    addr.road ||
+    addr.pedestrian ||
+    addr.footway ||
+    addr.amenity ||
+    addr.building ||
+    addr.neighbourhood ||
+    addr.suburb ||
+    addr.village
+  const area =
+    addr.suburb ||
+    addr.town ||
+    addr.city ||
+    addr.municipality ||
+    addr.state_district
+  const unique = [...new Set([primary, area].filter(Boolean))]
+  if (unique.length > 0) return unique.join(', ')
+  if (data?.display_name) {
+    return data.display_name
+      .split(',')
+      .slice(0, 2)
+      .map((s) => s.trim())
+      .join(', ')
+  }
+  return `Pinned location (${lat.toFixed(4)} N, ${lng.toFixed(4)} E)`
+}
+
+function LocationClickHandler({ onPick }) {
+  useMapEvents({
+    click(e) {
+      onPick(e.latlng.lat, e.latlng.lng)
+    },
+  })
+  return null
+}
+
+function MapCenterController({ lat, lng, panTrigger }) {
+  const map = useMap()
+  useEffect(() => {
+    if (panTrigger > 0) {
+      map.setView([lat, lng], Math.max(map.getZoom(), 16), { animate: true })
+    }
+  }, [map, lat, lng, panTrigger])
+  return null
+}
 
 const REPORT_CATEGORIES = [
   {
@@ -191,17 +241,110 @@ export default function ReportIssue() {
   const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState(null)
   const [description, setDescription] = useState('')
 
-  // Pin position on the 360x190 mini street grid
-  const [pinPos, setPinPos] = useState({ x: 252, y: 88 })
+  // GPS pin coordinates on Leaflet map (default: Pannipitiya Rd, Kotte)
   const [adjustingPin, setAdjustingPin] = useState(false)
   const [gpsCoords, setGpsCoords] = useState({ lat: 6.8905, lng: 79.9183 })
+  const [locationAddress, setLocationAddress] = useState(
+    'Pannipitiya Rd, Sri Jayawardenepura Kotte'
+  )
+  const [isLookingUpAddress, setIsLookingUpAddress] = useState(false)
+  const [panTrigger, setPanTrigger] = useState(0)
+  const geocodeAbortRef = useRef(null)
 
   // Duplicate banner state
   const [duplicateAction, setDuplicateAction] = useState(null) // null | 'upvoted' | 'new'
   const [existingUpvotes, setExistingUpvotes] = useState(12)
 
+  // Live camera capture state
+  const videoRef = useRef(null)
+  const streamRef = useRef(null)
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [cameraError, setCameraError] = useState(null)
+  const [facingMode, setFacingMode] = useState('environment')
+
   // Submission confirmation modal
   const [submittedTicket, setSubmittedTicket] = useState(null)
+
+  const stopCameraStream = () => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      stopCameraStream()
+      geocodeAbortRef.current?.abort()
+    }
+  }, [])
+
+  const startCamera = async (mode = facingMode) => {
+    stopCameraStream()
+    setCameraError(null)
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera access is not supported in this browser. You can upload a photo instead.')
+      return
+    }
+
+    try {
+      let stream
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: mode } },
+          audio: false,
+        })
+      } catch {
+        // Fallback to any available camera (e.g. desktop webcam)
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        })
+      }
+
+      streamRef.current = stream
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream
+        await videoRef.current.play().catch(() => {})
+      }
+    } catch {
+      setCameraError('Could not access your camera. Please allow camera permission or upload an image file.')
+    }
+  }
+
+  const openCameraModal = () => {
+    setCameraOpen(true)
+    startCamera(facingMode)
+  }
+
+  const closeCameraModal = () => {
+    stopCameraStream()
+    setCameraOpen(false)
+    setCameraError(null)
+  }
+
+  const handleCapturePhoto = () => {
+    const video = videoRef.current
+    if (!video || !video.videoWidth) return
+    const canvas = document.createElement('canvas')
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.92)
+    setUploadedPhotoUrl(dataUrl)
+    closeCameraModal()
+  }
+
+  const toggleFacingMode = () => {
+    const next = facingMode === 'environment' ? 'user' : 'environment'
+    setFacingMode(next)
+    startCamera(next)
+  }
 
   const activeCategory =
     REPORT_CATEGORIES.find((c) => c.id === selectedCatId) || REPORT_CATEGORIES[0]
@@ -213,21 +356,53 @@ export default function ReportIssue() {
     setUploadedPhotoUrl(url)
   }
 
-  const handleMapClick = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect()
-    const relX = ((e.clientX - rect.left) / rect.width) * 360
-    const relY = ((e.clientY - rect.top) / rect.height) * 190
-    const clampedX = Math.max(20, Math.min(340, Math.round(relX)))
-    const clampedY = Math.max(20, Math.min(170, Math.round(relY)))
-    setPinPos({ x: clampedX, y: clampedY })
+  const reverseGeocode = async (lat, lng) => {
+    geocodeAbortRef.current?.abort()
+    const controller = new AbortController()
+    geocodeAbortRef.current = controller
+    setIsLookingUpAddress(true)
 
-    // Adjust mock GPS coordinates slightly relative to default
-    const dLat = ((88 - clampedY) / 190) * 0.004
-    const dLng = ((clampedX - 252) / 360) * 0.006
-    setGpsCoords({
-      lat: Number((6.8905 + dLat).toFixed(4)),
-      lng: Number((79.9183 + dLng).toFixed(4)),
-    })
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
+        {
+          signal: controller.signal,
+          headers: { Accept: 'application/json' },
+        }
+      )
+      if (!res.ok) throw new Error('Reverse geocode failed')
+      const data = await res.json()
+      setLocationAddress(formatNominatimAddress(data, lat, lng))
+    } catch (err) {
+      if (err.name === 'AbortError') return
+      setLocationAddress(`Pinned location (${lat.toFixed(4)} N, ${lng.toFixed(4)} E)`)
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsLookingUpAddress(false)
+      }
+    }
+  }
+
+  const updatePinCoords = (lat, lng, shouldPan = false) => {
+    const roundedLat = Number(lat.toFixed(4))
+    const roundedLng = Number(lng.toFixed(4))
+    setGpsCoords({ lat: roundedLat, lng: roundedLng })
+    if (shouldPan) setPanTrigger((n) => n + 1)
+    reverseGeocode(roundedLat, roundedLng)
+  }
+
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) return
+    setIsLookingUpAddress(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        updatePinCoords(pos.coords.latitude, pos.coords.longitude, true)
+      },
+      () => {
+        setIsLookingUpAddress(false)
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
   }
 
   const handleUpvoteExisting = () => {
@@ -245,7 +420,7 @@ export default function ReportIssue() {
       category: activeCategory.label,
       office: activeCategory.office,
       severity: activeCategory.severityLabel,
-      location: 'Pannipitiya Rd, Sri Jayawardenepura Kotte',
+      location: locationAddress,
       coords: `${gpsCoords.lat.toFixed(4)} N, ${gpsCoords.lng.toFixed(4)} E`,
     })
   }
@@ -301,7 +476,7 @@ export default function ReportIssue() {
                 {/* AI Detection Bounding Box Overlay */}
                 <div className="relative z-10 flex flex-col items-start">
                   <span className="bg-[#0f766e] text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-t-md shadow-2xs">
-                    {activeCategory.label} {activeCategory.confidence}%
+                    <span>{`${activeCategory.label} ${activeCategory.confidence}%`}</span>
                   </span>
                   <div
                     className={`w-[180px] h-[82px] border-2 border-[#0f766e] rounded-b-md rounded-tr-md flex items-center justify-center px-3 text-center ${
@@ -310,7 +485,7 @@ export default function ReportIssue() {
                   >
                     {!uploadedPhotoUrl && (
                       <span className="text-xs font-medium text-slate-700">
-                        Photo preview: {activeCategory.previewText}
+                        <span>{`Photo preview: ${activeCategory.previewText}`}</span>
                       </span>
                     )}
                   </div>
@@ -331,7 +506,7 @@ export default function ReportIssue() {
               <div className="flex flex-col gap-2.5 mt-3.5">
                 <button
                   type="button"
-                  onClick={() => cameraInputRef.current?.click()}
+                  onClick={openCameraModal}
                   className="w-full h-11 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 shadow-2xs transition-colors"
                 >
                   <svg
@@ -371,7 +546,7 @@ export default function ReportIssue() {
                 {t.categoryStep}
               </h2>
               <span className="bg-[#ccfbf1]/85 text-[#0f766e] text-xs font-semibold px-3 py-1 rounded-full">
-                AI suggested: {activeCategory.label}, {activeCategory.confidence}% confidence
+                <span>{`AI suggested: ${activeCategory.label}, ${activeCategory.confidence}% confidence`}</span>
               </span>
             </div>
 
@@ -467,75 +642,85 @@ export default function ReportIssue() {
               )}
             </div>
 
-            {/* Mini 3x3 Street Grid Map */}
+            {/* Interactive Leaflet Pin Picker Map */}
             <div
-              onClick={handleMapClick}
-              className={`w-full h-[200px] sm:h-[220px] rounded-xl overflow-hidden bg-white relative select-none ${
+              className={`w-full h-[200px] sm:h-[220px] rounded-xl overflow-hidden bg-slate-100 relative isolate z-0 select-none border ${
                 adjustingPin
-                  ? 'cursor-crosshair ring-2 ring-[#0f766e]/40'
-                  : 'cursor-pointer'
+                  ? 'ring-2 ring-[#0f766e]/50 border-[#0f766e]'
+                  : 'border-slate-200/80'
               }`}
-              title="Click anywhere on the map to adjust the pin"
+              title="Click on the map to adjust location"
             >
-              <svg
-                viewBox="0 0 360 190"
-                className="w-full h-full"
-                preserveAspectRatio="xMidYMid slice"
-                role="img"
-                aria-label="Issue location pin map"
+              <MapContainer
+                center={[gpsCoords.lat, gpsCoords.lng]}
+                zoom={16}
+                minZoom={12}
+                maxZoom={18}
+                scrollWheelZoom={false}
+                style={{ height: '100%', width: '100%' }}
               >
-                <rect x="0" y="0" width="360" height="190" fill="#ffffff" />
-
-                {/* 3x3 Light Grey City Blocks */}
-                <g fill="#e5eaef">
-                  {/* Row 1 */}
-                  <rect x="0" y="0" width="112" height="54" rx="4" />
-                  <rect x="122" y="0" width="122" height="54" rx="4" />
-                  <rect x="254" y="0" width="106" height="54" rx="4" />
-
-                  {/* Row 2 */}
-                  <rect x="0" y="64" width="112" height="62" rx="4" />
-                  <rect x="122" y="64" width="122" height="62" rx="4" />
-                  <rect x="254" y="64" width="106" height="62" rx="4" />
-
-                  {/* Row 3 */}
-                  <rect x="0" y="136" width="112" height="54" rx="4" />
-                  <rect x="122" y="136" width="122" height="54" rx="4" />
-                  <rect x="254" y="136" width="106" height="54" rx="4" />
-                </g>
-
-                {/* Red Location Pin with soft red halo */}
-                <g className="transition-all duration-150">
-                  <circle cx={pinPos.x} cy={pinPos.y} r="24" fill="#dc2626" fillOpacity="0.2" />
-                  <circle
-                    cx={pinPos.x}
-                    cy={pinPos.y}
-                    r="9.5"
-                    fill="#dc2626"
-                    stroke="#ffffff"
-                    strokeWidth="2.5"
-                  />
-                </g>
-              </svg>
+                <TileLayer
+                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                />
+                <MapCenterController
+                  lat={gpsCoords.lat}
+                  lng={gpsCoords.lng}
+                  panTrigger={panTrigger}
+                />
+                <LocationClickHandler onPick={updatePinCoords} />
+                <CircleMarker
+                  center={[gpsCoords.lat, gpsCoords.lng]}
+                  radius={20}
+                  pathOptions={{
+                    stroke: false,
+                    fillColor: '#dc2626',
+                    fillOpacity: 0.22,
+                    interactive: false,
+                  }}
+                />
+                <CircleMarker
+                  center={[gpsCoords.lat, gpsCoords.lng]}
+                  radius={9}
+                  pathOptions={{
+                    color: '#ffffff',
+                    weight: 2.5,
+                    fillColor: '#dc2626',
+                    fillOpacity: 1,
+                    interactive: false,
+                  }}
+                />
+              </MapContainer>
             </div>
 
             {/* Address & GPS Details */}
             <div className="mt-3.5">
               <div className="text-xs sm:text-[13px] font-bold text-slate-900">
-                Pannipitiya Rd, Sri Jayawardenepura Kotte
+                <span>
+                  {isLookingUpAddress ? 'Looking up address...' : locationAddress}
+                </span>
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
-                {gpsCoords.lat.toFixed(4)} N, {gpsCoords.lng.toFixed(4)} E · GPS accurate to 8 m
+                <span>{`${gpsCoords.lat.toFixed(4)} N, ${gpsCoords.lng.toFixed(4)} E · GPS accurate to 8 m`}</span>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setAdjustingPin((prev) => !prev)}
-              className="mt-3.5 text-xs sm:text-[13px] font-semibold text-[#0f766e] hover:text-[#115e59] hover:underline transition-colors"
-            >
-              {adjustingPin ? t.doneAdjusting : t.adjustPin}
-            </button>
+            <div className="mt-3.5 flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => setAdjustingPin((prev) => !prev)}
+                className="text-xs sm:text-[13px] font-semibold text-[#0f766e] hover:text-[#115e59] hover:underline transition-colors"
+              >
+                {adjustingPin ? t.doneAdjusting : t.adjustPin}
+              </button>
+              <button
+                type="button"
+                onClick={handleUseCurrentLocation}
+                className="text-xs sm:text-[13px] font-semibold text-slate-600 hover:text-slate-900 hover:underline transition-colors"
+              >
+                Use my GPS
+              </button>
+            </div>
           </section>
 
           {/* Similar Issue Alert Banner */}
@@ -614,6 +799,89 @@ export default function ReportIssue() {
         </div>
       </div>
 
+      {/* Live Camera Capture Modal */}
+      {cameraOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs"
+          onClick={closeCameraModal}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                Take issue photo
+              </h3>
+              <button
+                type="button"
+                onClick={closeCameraModal}
+                aria-label="Close camera"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="p-4 bg-slate-950 flex items-center justify-center min-h-[260px] sm:min-h-[320px] relative">
+              {cameraError ? (
+                <div className="text-center px-4 py-6 max-w-xs">
+                  <p className="text-sm text-slate-200 font-medium">{cameraError}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeCameraModal()
+                      cameraInputRef.current?.click()
+                    }}
+                    className="mt-4 px-4 py-2 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-semibold transition-colors"
+                  >
+                    Choose file instead
+                  </button>
+                </div>
+              ) : (
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="w-full max-h-[360px] rounded-xl object-cover"
+                />
+              )}
+            </div>
+
+            {!cameraError && (
+              <div className="px-5 py-3.5 bg-white flex flex-wrap items-center justify-between gap-2.5">
+                <button
+                  type="button"
+                  onClick={toggleFacingMode}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors"
+                >
+                  Switch camera
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={closeCameraModal}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs hover:bg-slate-50 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCapturePhoto}
+                    className="px-5 py-2 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-sm shadow-2xs transition-colors"
+                  >
+                    Capture photo
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Submission Confirmation Modal */}
       {submittedTicket && (
         <div
@@ -646,6 +914,10 @@ export default function ReportIssue() {
               <div className="flex justify-between">
                 <span className="text-slate-500 font-medium">Sent to</span>
                 <span className="font-semibold text-[#0f766e]">{submittedTicket.office}</span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-slate-500 font-medium shrink-0">Location</span>
+                <span className="font-semibold text-slate-800 text-right">{submittedTicket.location}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500 font-medium">GPS</span>

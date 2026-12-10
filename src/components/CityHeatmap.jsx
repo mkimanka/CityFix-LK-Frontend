@@ -128,7 +128,7 @@ export default function CityHeatmap({ hotspots, activeCategory, onSelectArea, se
   }
 
   return (
-    <div className="relative w-full" data-region={activeRegion}>
+    <div className="relative isolate z-0 w-full" data-region={activeRegion}>
       {/* Top-left District / Province Zoom Pills */}
       <div className="absolute top-2.5 left-12 z-[1000] flex flex-wrap items-center gap-1 bg-white/95 backdrop-blur-xs p-1 rounded-lg border border-slate-200 shadow-2xs text-[11px]">
         {REGION_VIEWS.map((region) => (

@@ -1,9 +1,24 @@
-import { useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import { MapContainer, TileLayer, Circle, CircleMarker, Tooltip, useMap } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
 
-const SEVERITY_COLORS = {
-  Critical: '#dc2626',
-  Medium: '#d97706',
-  Low: '#16a34a',
+const USER_COORDS = [6.8895, 79.908]
+
+const SEVERITY_META = {
+  Critical: { color: '#dc2626', halo: 'rgba(220, 38, 38, 0.24)' },
+  Medium: { color: '#d97706', halo: 'rgba(217, 119, 6, 0.24)' },
+  Low: { color: '#16a34a', halo: 'rgba(22, 163, 74, 0.24)' },
+}
+
+function RadiusZoomController({ radiusM }) {
+  const map = useMap()
+
+  useEffect(() => {
+    const zoom = radiusM <= 500 ? 16 : radiusM <= 1000 ? 15 : 14
+    map.setView(USER_COORDS, zoom, { animate: true })
+  }, [map, radiusM])
+
+  return null
 }
 
 export default function NearbyIssuesMap({
@@ -13,185 +28,138 @@ export default function NearbyIssuesMap({
   onSelectIssue,
   onHoverIssue,
   youAreHereLabel = 'You are here',
+  radiusM = 1000,
 }) {
   const [localHovered, setLocalHovered] = useState(null)
   const activeHover = issues.find((i) => i.id === (hoveredIssueId || localHovered))
 
   return (
-    <div className="relative w-full h-[320px] sm:h-[370px] lg:h-[400px] rounded-xl overflow-hidden bg-white select-none">
-      <svg
-        viewBox="0 0 596 450"
-        className="w-full h-full"
-        preserveAspectRatio="xMidYMid slice"
-        role="img"
-        aria-label="Map of nearby reported issues around Pita Kotte"
+    <div className="relative isolate z-0 w-full h-[320px] sm:h-[370px] lg:h-[400px] rounded-xl overflow-hidden border border-slate-200/80 bg-slate-100 select-none">
+      <MapContainer
+        center={USER_COORDS}
+        zoom={15}
+        minZoom={12}
+        maxZoom={18}
+        scrollWheelZoom={false}
+        style={{ height: '100%', width: '100%' }}
       >
-        {/* Background streets (white) */}
-        <rect x="0" y="0" width="596" height="450" fill="#ffffff" />
+        <RadiusZoomController radiusM={radiusM} />
 
-        {/* City blocks (soft cool grey) arranged cleanly to match street grid */}
-        <g fill="#e5eaef">
-          {/* Row 1 (y: 0..94) */}
-          <rect x="0" y="0" width="112" height="94" rx="4" />
-          <rect x="122" y="0" width="174" height="94" rx="4" />
-          <rect x="310" y="0" width="162" height="94" rx="4" />
-          <rect x="482" y="0" width="114" height="94" rx="4" />
-
-          {/* Row 2 left (y: 104..176) */}
-          <rect x="0" y="104" width="112" height="72" rx="4" />
-          <rect x="122" y="104" width="174" height="72" rx="4" />
-
-          {/* Row 3 left (y: 186..256) */}
-          <rect x="0" y="186" width="112" height="70" rx="4" />
-          <rect x="122" y="186" width="174" height="70" rx="4" />
-
-          {/* Row 2 + 3 merged right blocks (y: 104..256) */}
-          <rect x="310" y="104" width="162" height="152" rx="4" />
-          <rect x="482" y="104" width="114" height="152" rx="4" />
-
-          {/* Row 4 left tall blocks (y: 270..386) */}
-          <rect x="0" y="270" width="112" height="116" rx="4" />
-          <rect x="122" y="270" width="174" height="116" rx="4" />
-
-          {/* Row 4 right split blocks (y: 270..338 & y: 348..386) */}
-          <rect x="310" y="270" width="162" height="68" rx="4" />
-          <rect x="482" y="270" width="114" height="68" rx="4" />
-          <rect x="310" y="348" width="162" height="38" rx="4" />
-          <rect x="482" y="348" width="114" height="38" rx="4" />
-
-          {/* Row 5 bottom blocks (y: 396..450) */}
-          <rect x="0" y="396" width="112" height="54" rx="4" />
-          <rect x="122" y="396" width="174" height="54" rx="4" />
-          <rect x="310" y="396" width="162" height="54" rx="4" />
-          <rect x="482" y="396" width="114" height="54" rx="4" />
-        </g>
-
-        {/* Soft pastel green park zone (upper right) */}
-        <rect
-          x="404"
-          y="34"
-          width="152"
-          height="114"
-          rx="10"
-          fill="#bbf7d0"
-          fillOpacity="0.48"
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        {/* Soft pastel blue water / lake zone (lower left) */}
-        <rect
-          x="32"
-          y="324"
-          width="134"
-          height="108"
-          rx="10"
-          fill="#bfdbfe"
-          fillOpacity="0.5"
+        {/* Search Radius Ring */}
+        <Circle
+          center={USER_COORDS}
+          radius={radiusM}
+          pathOptions={{
+            color: '#2563eb',
+            weight: 1.5,
+            dashArray: '5 5',
+            fillColor: '#3b82f6',
+            fillOpacity: 0.07,
+            interactive: false,
+          }}
         />
 
-        {/* Your Location Marker (Blue dot + halo + label) */}
-        <g>
-          <circle cx="303" cy="263" r="20" fill="#3b82f6" fillOpacity="0.2" />
-          <circle
-            cx="303"
-            cy="263"
-            r="7"
-            fill="#2563eb"
-            stroke="#ffffff"
-            strokeWidth="2.5"
-          />
-          <text
-            x="315"
-            y="289"
-            fill="#1e3a8a"
-            fontSize="11.5"
-            fontWeight="700"
-            fontFamily="Inter, sans-serif"
-          >
-            {youAreHereLabel}
-          </text>
-        </g>
-
-        {/* Issue Severity Markers */}
-        {issues.map((issue) => {
-          const isSelected = selectedIssueId === issue.id
-          const isHovered = (hoveredIssueId || localHovered) === issue.id
-          const fill = SEVERITY_COLORS[issue.severity] || '#16a34a'
-          const r = isSelected ? 12 : isHovered ? 11.5 : 9.5
-
-          return (
-            <g
-              key={issue.id}
-              className="cursor-pointer"
-              onMouseEnter={() => {
-                setLocalHovered(issue.id)
-                onHoverIssue?.(issue.id)
-              }}
-              onMouseLeave={() => {
-                setLocalHovered(null)
-                onHoverIssue?.(null)
-              }}
-              onClick={() => onSelectIssue?.(issue)}
-            >
-              {/* Subtle highlight ring on hover/select */}
-              {(isSelected || isHovered) && (
-                <circle
-                  cx={issue.mapX}
-                  cy={issue.mapY}
-                  r={r + 5}
-                  fill={fill}
-                  fillOpacity="0.22"
-                />
-              )}
-
-              {/* Main pin dot */}
-              <circle
-                cx={issue.mapX}
-                cy={issue.mapY}
-                r={r}
-                fill={fill}
-                stroke="#ffffff"
-                strokeWidth="2.2"
-                className="transition-all duration-150"
-              />
-
-              {/* White exclamation mark for Critical issues */}
-              {issue.severity === 'Critical' && (
-                <text
-                  x={issue.mapX}
-                  y={issue.mapY + 4}
-                  textAnchor="middle"
-                  fill="#ffffff"
-                  fontSize="11.5"
-                  fontWeight="800"
-                  fontFamily="Inter, sans-serif"
-                  className="pointer-events-none"
-                >
-                  !
-                </text>
-              )}
-            </g>
-          )
-        })}
-      </svg>
-
-      {/* Floating Tooltip on Marker Hover */}
-      {activeHover && (
-        <div
-          className="absolute z-20 pointer-events-none bg-slate-900/95 text-white text-xs rounded-xl py-2 px-3 shadow-xl border border-slate-700/80 max-w-[230px]"
-          style={{
-            left: `${Math.min(Math.max((activeHover.mapX / 596) * 100, 18), 80)}%`,
-            top: `${Math.max((activeHover.mapY / 450) * 100 - 6, 12)}%`,
-            transform: 'translate(-50%, -100%)',
+        {/* User Location Halo + Pin */}
+        <CircleMarker
+          center={USER_COORDS}
+          radius={18}
+          pathOptions={{
+            stroke: false,
+            fillColor: '#3b82f6',
+            fillOpacity: 0.22,
+            interactive: false,
+          }}
+        />
+        <CircleMarker
+          center={USER_COORDS}
+          radius={7}
+          pathOptions={{
+            color: '#ffffff',
+            weight: 2.5,
+            fillColor: '#2563eb',
+            fillOpacity: 1,
+            interactive: false,
           }}
         >
-          <div className="font-bold text-white leading-snug">{activeHover.title}</div>
-          <div className="text-[11px] text-slate-300 mt-0.5 flex items-center gap-1.5">
-            <span>{activeHover.distanceText}</span>
-            <span>·</span>
-            <span>{activeHover.status}</span>
-          </div>
+          <Tooltip
+            permanent
+            direction="bottom"
+            offset={[0, 8]}
+            className="cityfix-map-label notranslate"
+          >
+            <span>{youAreHereLabel}</span>
+          </Tooltip>
+        </CircleMarker>
+
+        {/* Nearby Issue Markers */}
+        {issues.map((issue) => {
+          const isActive =
+            selectedIssueId === issue.id || (hoveredIssueId || localHovered) === issue.id
+          const meta = SEVERITY_META[issue.severity] || SEVERITY_META.Low
+          const lat = issue.lat ?? USER_COORDS[0]
+          const lng = issue.lng ?? USER_COORDS[1]
+
+          return (
+            <Fragment key={issue.id}>
+              {isActive && (
+                <CircleMarker
+                  center={[lat, lng]}
+                  radius={17}
+                  pathOptions={{
+                    stroke: false,
+                    fillColor: meta.color,
+                    fillOpacity: 0.24,
+                    interactive: false,
+                  }}
+                />
+              )}
+              <CircleMarker
+                center={[lat, lng]}
+                radius={isActive ? 11 : 9}
+                pathOptions={{
+                  color: '#ffffff',
+                  weight: 2.5,
+                  fillColor: meta.color,
+                  fillOpacity: 1,
+                }}
+                eventHandlers={{
+                  mouseover: () => {
+                    setLocalHovered(issue.id)
+                    onHoverIssue?.(issue.id)
+                  },
+                  mouseout: () => {
+                    setLocalHovered(null)
+                    onHoverIssue?.(null)
+                  },
+                  click: () => onSelectIssue?.(issue),
+                }}
+              />
+            </Fragment>
+          )
+        })}
+      </MapContainer>
+
+      {/* Floating Hover Summary Card (always mounted, notranslate-safe) */}
+      <div
+        className={`absolute bottom-3 left-3 z-[1000] pointer-events-none bg-slate-900/95 text-white text-xs rounded-xl py-2 px-3 shadow-xl border border-slate-700/80 max-w-[260px] transition-opacity duration-150 notranslate ${
+          activeHover ? 'opacity-100' : 'opacity-0'
+        }`}
+        translate="no"
+      >
+        <div className="font-bold text-white leading-snug">
+          <span>{activeHover?.title || ''}</span>
         </div>
-      )}
+        <div className="text-[11px] text-slate-300 mt-0.5 flex items-center gap-1.5">
+          <span>{activeHover?.distanceText || ''}</span>
+          <span>·</span>
+          <span>{activeHover?.status || ''}</span>
+        </div>
+      </div>
     </div>
   )
 }

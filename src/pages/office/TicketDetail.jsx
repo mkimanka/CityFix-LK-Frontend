@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react'
 import { useParams, Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { findOfficeTicketById } from '../../data/officeTicketsData.js'
+import LocationPinMap from '../../components/LocationPinMap.jsx'
 
 export default function TicketDetail() {
   const { id } = useParams()
@@ -238,42 +239,19 @@ export default function TicketDetail() {
               Location
             </h2>
 
-            {/* 3x3 Stylized City Street Grid matching mockup */}
-            <div className="relative w-full h-[180px] sm:h-[195px] rounded-xl overflow-hidden bg-white select-none border border-slate-100 p-2">
-              <svg
-                viewBox="0 0 340 180"
-                className="w-full h-full"
-                preserveAspectRatio="xMidYMid meet"
-                role="img"
-                aria-label="Map location of ticket"
-              >
-                {/* Background Roads (white corridors) */}
-                <rect width="340" height="180" fill="#ffffff" />
-
-                {/* City Blocks (3 rows x 3 columns) */}
-                <g fill="#e8edf2">
-                  {/* Row 1 */}
-                  <rect x="10" y="8" width="95" height="42" rx="4" />
-                  <rect x="115" y="8" width="105" height="42" rx="4" />
-                  <rect x="230" y="8" width="100" height="42" rx="4" />
-
-                  {/* Row 2 */}
-                  <rect x="10" y="58" width="95" height="42" rx="4" />
-                  <rect x="115" y="58" width="105" height="42" rx="4" />
-                  <rect x="230" y="58" width="100" height="42" rx="4" />
-
-                  {/* Row 3 */}
-                  <rect x="10" y="108" width="95" height="42" rx="4" />
-                  <rect x="115" y="108" width="105" height="42" rx="4" />
-                  <rect x="230" y="108" width="100" height="42" rx="4" />
-                </g>
-
-                {/* Red Pin placed on the right-center street intersection */}
-                <circle cx="224" cy="74" r="14" fill="#dc2626" fillOpacity="0.2" />
-                <circle cx="224" cy="74" r="8" fill="#dc2626" />
-                <circle cx="224" cy="74" r="3" fill="#ffffff" />
-              </svg>
-            </div>
+            {/* Live Leaflet Location Pin Map */}
+            <LocationPinMap
+              lat={ticket.coords?.lat || 6.8905}
+              lng={ticket.coords?.lng || 79.9183}
+              color={
+                ticket.priority === 'Critical'
+                  ? '#dc2626'
+                  : ticket.priority === 'Medium'
+                  ? '#d97706'
+                  : '#16a34a'
+              }
+              className="h-[190px] sm:h-[210px]"
+            />
 
             {/* Address & Coordinates */}
             <p className="text-xs sm:text-sm text-slate-600 font-medium mt-3">
