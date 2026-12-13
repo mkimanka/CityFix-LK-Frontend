@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENTS, getDept } from '../../data/departments.js'
 import { ENGINEER_PROFILES, findTaskById } from '../../data/engineerTasks.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
+import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
 
 const SEVERITY_STYLE = {
   Critical: 'bg-red-100 text-red-700',
@@ -26,16 +27,27 @@ export default function TaskDetail() {
   const dept = getDept(task.dept || deptId)
   const profile = ENGINEER_PROFILES[task.dept || deptId] || ENGINEER_PROFILES.RDA
 
-  const [status, setStatus] = useState(task.status)
-  const [beforePhotoUrl, setBeforePhotoUrl] = useState(null)
-  const [afterPhotoUrl, setAfterPhotoUrl] = useState(null)
-  const [workNotes, setWorkNotes] = useState('')
+  const draftKey = `cityfix_task_draft_${task.id}`
+  const savedDraft = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(draftKey))
+    } catch {
+      return null
+    }
+  })()
+
+  const [status, setStatus] = useState(savedDraft?.status || task.status)
+  const [beforePhotoUrl, setBeforePhotoUrl] = useState(savedDraft?.beforePhotoUrl || null)
+  const [afterPhotoUrl, setAfterPhotoUrl] = useState(savedDraft?.afterPhotoUrl || null)
+  const [workNotes, setWorkNotes] = useState(savedDraft?.workNotes || '')
   const [bannerMsg, setBannerMsg] = useState(null)
+  const [actionNotice, setActionNotice] = useState(null)
   const [transferOpen, setTransferOpen] = useState(false)
   const [transferDept, setTransferDept] = useState(
     DEPARTMENTS.find((d) => d.id !== dept.id)?.id || 'NWSDB'
   )
   const [transferReason, setTransferReason] = useState('')
+  const [cameraTarget, setCameraTarget] = useState(null) // null | 'before' | 'after'
 
   const uploadSectionRef = useRef(null)
   const beforeInputRef = useRef(null)
@@ -75,10 +87,28 @@ export default function TaskDetail() {
   const handleMarkCompleted = (e) => {
     e.preventDefault()
     setStatus('Completed')
+    try {
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({ status: 'Completed', beforePhotoUrl, afterPhotoUrl, workNotes })
+      )
+    } catch {
+      // Ignore storage quota errors for large base64 images
+    }
+    setActionNotice('Proof submitted for verification!')
     flashBanner('Proof of work submitted for verification! Task marked as completed.')
   }
 
   const handleSaveDraft = () => {
+    try {
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({ status, beforePhotoUrl, afterPhotoUrl, workNotes })
+      )
+    } catch {
+      // Ignore storage quota errors for large base64 images
+    }
+    setActionNotice('Draft saved.')
     flashBanner('Draft saved locally with attached photos and notes.')
   }
 
@@ -303,7 +333,7 @@ export default function TaskDetail() {
                 <div className="grid grid-cols-2 gap-2 mt-2.5">
                   <button
                     type="button"
-                    onClick={() => beforeInputRef.current?.click()}
+                    onClick={() => setCameraTarget('before')}
                     className="h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors"
                   >
                     Retake
@@ -352,7 +382,7 @@ export default function TaskDetail() {
                 <div className="grid grid-cols-2 gap-2 mt-2.5">
                   <button
                     type="button"
-                    onClick={() => afterCameraRef.current?.click()}
+                    onClick={() => setCameraTarget('after')}
                     className="h-9 rounded-lg bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-semibold transition-colors"
                   >
                     Take photo
@@ -400,17 +430,37 @@ export default function TaskDetail() {
             <div className="flex flex-wrap items-center gap-2.5 mt-4">
               <button
                 type="submit"
-                className="h-10 px-5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-sm shadow-2xs transition-colors"
+                disabled={status === 'Completed'}
+                className={`h-10 px-5 rounded-xl font-semibold text-xs sm:text-sm shadow-2xs transition-colors ${
+                  status === 'Completed'
+                    ? 'bg-emerald-600 text-white cursor-default'
+                    : 'bg-[#0f766e] hover:bg-[#115e59] text-white cursor-pointer'
+                }`}
               >
-                Mark as completed
+                {status === 'Completed' ? 'Completed ✓' : 'Mark as completed'}
               </button>
               <button
                 type="button"
                 onClick={handleSaveDraft}
-                className="h-10 px-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs sm:text-sm transition-colors"
+                className="h-10 px-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
               >
                 Save draft
               </button>
+
+              {actionNotice && (
+                <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
+                  ✓ {actionNotice}
+                </span>
+              )}
+
+              {status === 'Completed' && (
+                <Link
+                  to="/engineer/completed"
+                  className="text-xs font-semibold text-[#0f766e] hover:underline ml-auto"
+                >
+                  View in Completed →
+                </Link>
+              )}
             </div>
           </form>
         </div>
@@ -506,6 +556,40 @@ export default function TaskDetail() {
           </div>
         </div>
       </div>
+
+      {/* Live Camera Capture Modal (Before / After Proof) */}
+      <CameraCaptureModal
+        open={Boolean(cameraTarget)}
+        title={cameraTarget === 'before' ? 'Retake before photo' : 'Take after photo'}
+        onCapture={(dataUrl) => {
+          if (cameraTarget === 'before') {
+            setBeforePhotoUrl(dataUrl)
+            flashBanner('Before photo updated.')
+          } else if (cameraTarget === 'after') {
+            setAfterPhotoUrl(dataUrl)
+            if (status === 'Assigned') setStatus('In progress')
+            flashBanner('After photo attached with GPS & timestamp.')
+          }
+        }}
+        onClose={() => setCameraTarget(null)}
+        onFallbackFile={() => {
+          if (cameraTarget === 'before') beforeInputRef.current?.click()
+          else afterUploadRef.current?.click()
+        }}
+      />
+
+      {/* Floating Toast Notification (visible even when scrolled down) */}
+      {bannerMsg && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold border flex items-center gap-2 ${
+            bannerMsg.tone === 'warn'
+              ? 'bg-amber-900 text-amber-50 border-amber-700'
+              : 'bg-slate-900 text-white border-slate-700'
+          }`}
+        >
+          <span>✓ {bannerMsg.msg}</span>
+        </div>
+      )}
 
       {/* Request Transfer Modal */}
       {transferOpen && (
