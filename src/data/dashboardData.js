@@ -568,6 +568,65 @@ export const CATEGORY_STATS = {
   },
 }
 
+export const TIMEFRAME_MULTIPLIER = {
+  '7d': { factor: 0.28, label: 'vs prev 7d', delta: '+6%' },
+  '30d': { factor: 1.0, label: 'vs prev 30d', delta: '+12%' },
+  year: { factor: 6.4, label: 'YTD 2026', delta: '+18%' },
+  all: { factor: 9.2, label: 'All-time', delta: '+24%' },
+}
+
+export const CATEGORY_BREAKDOWN = [
+  { id: 'potholes', label: 'Potholes & Roads', count: 498, share: 35, color: '#0f766e' },
+  { id: 'garbage', label: 'Garbage & Drains', count: 467, share: 29, color: '#f59e0b' },
+  { id: 'water', label: 'Water & Pipe Leaks', count: 405, share: 22, color: '#2563eb' },
+  { id: 'streetlight', label: 'Streetlights & Power', count: 345, share: 14, color: '#8b5cf6' },
+]
+
+export const PUBLIC_WEEKLY_ACTIVITY = [
+  { day: 'Mon', reported: 42, resolved: 38 },
+  { day: 'Tue', reported: 51, resolved: 46 },
+  { day: 'Wed', reported: 47, resolved: 44 },
+  { day: 'Thu', reported: 63, resolved: 55 },
+  { day: 'Fri', reported: 58, resolved: 52 },
+  { day: 'Sat', reported: 39, resolved: 41 },
+  { day: 'Sun', reported: 31, resolved: 34 },
+]
+
+export const PUBLIC_RECENT_UPDATES = [
+  {
+    id: 'CF-1048',
+    area: 'Sri Jayawardenepura Kotte',
+    title: 'Drainage grating cleared near Parliament Rd',
+    authority: 'CMC',
+    status: 'Resolved',
+    time: '18 mins ago',
+  },
+  {
+    id: 'CF-1046',
+    area: 'Wattala',
+    title: 'Main water pipe leak isolated & patched',
+    authority: 'NWSDB',
+    status: 'Resolved',
+    time: '42 mins ago',
+  },
+  {
+    id: 'CF-1042',
+    area: 'Pita Kotte',
+    title: 'Pothole repair crew R-14 dispatched on site',
+    authority: 'RDA',
+    status: 'In Progress',
+    time: '1 hr ago',
+  },
+  {
+    id: 'CF-1039',
+    area: 'Dehiwala',
+    title: 'LED streetlight pole #44 restored on Galle Rd',
+    authority: 'CEB',
+    status: 'Resolved',
+    time: '2 hrs ago',
+  },
+]
+
 export const I18N = {
   en: {
     smartCityDashboard: 'smart city dashboard',
