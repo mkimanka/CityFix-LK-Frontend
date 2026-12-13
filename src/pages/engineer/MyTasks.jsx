@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENT_TASKS, ENGINEER_PROFILES } from '../../data/engineerTasks.js'
+import { getSyncedEngineerStatus, setSyncedEngineerStatus } from '../../data/crewsData.js'
+import NavigateModal from '../../components/NavigateModal.jsx'
 
 const SEVERITY_STYLE = {
   Critical: 'bg-red-100 text-red-700',
@@ -31,12 +33,16 @@ export default function MyTasks() {
   const [proofNotes, setProofNotes] = useState('')
   const [navTask, setNavTask] = useState(null)
   const [toastMsg, setToastMsg] = useState(null)
+  const [dutyStatus, setDutyStatus] = useState(
+    () => getSyncedEngineerStatus(deptId) || 'Available'
+  )
   const proofInputRef = useRef(null)
 
   // Reset tasks if logged-in department changes
   useEffect(() => {
     setTasks(DEPARTMENT_TASKS[deptId] || DEPARTMENT_TASKS.RDA)
     setCompletedToday(2)
+    setDutyStatus(getSyncedEngineerStatus(deptId) || 'Available')
   }, [deptId])
 
   const showToast = (msg) => {
@@ -53,7 +59,15 @@ export default function MyTasks() {
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, status: 'In progress' } : t))
     )
+    setDutyStatus('On task')
+    setSyncedEngineerStatus(deptId, 'On task')
     showToast(`Started work on ${taskId}. Status updated to In progress.`)
+  }
+
+  const handleToggleDuty = (nextStatus) => {
+    setDutyStatus(nextStatus)
+    setSyncedEngineerStatus(deptId, nextStatus)
+    showToast(`Duty status set to ${nextStatus}.`)
   }
 
   const openProofModal = (task) => {
@@ -72,11 +86,16 @@ export default function MyTasks() {
     e.preventDefault()
     if (!proofTask) return
     const finishedId = proofTask.id
-    setTasks((prev) =>
-      prev.map((t) =>
+    setTasks((prev) => {
+      const next = prev.map((t) =>
         t.id === finishedId ? { ...t, status: 'Completed', slaAtRisk: false } : t
       )
-    )
+      const stillWorking = next.some((t) => t.status === 'In progress')
+      const nextDuty = stillWorking ? 'On task' : 'Available'
+      setDutyStatus(nextDuty)
+      setSyncedEngineerStatus(deptId, nextDuty)
+      return next
+    })
     setCompletedToday((c) => c + 1)
     setProofTask(null)
     showToast(`Completion proof uploaded for ${finishedId}. Marked completed!`)
@@ -95,39 +114,78 @@ export default function MyTasks() {
           </p>
         </div>
 
-        {toastMsg && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-3.5 py-2 rounded-xl shadow-2xs">
-            ✓ {toastMsg}
+        {/* Duty Status Switcher for Field Engineer */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80 text-xs font-semibold">
+            {['Available', 'Off duty'].map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => handleToggleDuty(opt)}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${
+                  dutyStatus === opt
+                    ? opt === 'Available'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-slate-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
+            {dutyStatus === 'On task' && (
+              <span className="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 font-semibold ml-0.5">
+                On task
+              </span>
+            )}
           </div>
-        )}
+
+          {toastMsg && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-3.5 py-2 rounded-xl shadow-2xs">
+              ✓ {toastMsg}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 4 Summary KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-5">
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
-          <div className="text-xs font-medium text-slate-500">Assigned</div>
-          <div className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight mt-1">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-medium text-slate-500">Assigned</div>
+            <span className="w-2 h-2 rounded-full bg-blue-500" />
+          </div>
+          <div className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight mt-1 tabular-nums">
             {assignedCount}
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
-          <div className="text-xs font-medium text-slate-500">In progress</div>
-          <div className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight mt-1">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-medium text-slate-500">In progress</div>
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+          </div>
+          <div className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight mt-1 tabular-nums">
             {inProgressCount}
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
-          <div className="text-xs font-medium text-slate-500">Completed today</div>
-          <div className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight mt-1">
+        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-medium text-slate-500">Completed today</div>
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          </div>
+          <div className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight mt-1 tabular-nums">
             {completedToday}
           </div>
         </div>
 
-        <div className="bg-[#fee2e2]/80 rounded-2xl border border-red-300/90 shadow-2xs p-4 sm:p-5">
-          <div className="text-xs font-semibold text-red-700">SLA at risk</div>
-          <div className="text-2xl sm:text-[28px] font-extrabold text-red-700 tracking-tight mt-1">
+        <div className="bg-[#fee2e2]/60 rounded-2xl border border-red-300/90 shadow-sm p-4 sm:p-5 hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-red-700">SLA at risk</div>
+            <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
+          </div>
+          <div className="text-2xl sm:text-[28px] font-extrabold text-red-700 tracking-tight mt-1 tabular-nums">
             {slaRiskCount}
           </div>
         </div>
@@ -329,72 +387,8 @@ export default function MyTasks() {
         </div>
       )}
 
-      {/* Navigate / Site Details Modal */}
-      {navTask && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs"
-          onClick={() => setNavTask(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xs font-semibold text-slate-400">{navTask.id} · {navTask.distance}</div>
-                <h3 className="text-lg font-bold text-slate-900 leading-snug mt-0.5">{navTask.title}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNavTask(null)}
-                aria-label="Close"
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-slate-100"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            <div className="mt-4 bg-slate-50 border border-slate-100 rounded-xl p-3.5 text-xs space-y-2">
-              <div className="flex justify-between gap-3">
-                <span className="text-slate-500 font-medium">Location</span>
-                <span className="font-semibold text-slate-800 text-right">{navTask.location}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-slate-500 font-medium">Coordinates</span>
-                <span className="font-semibold text-slate-800">
-                  {navTask.coords.lat.toFixed(4)} N, {navTask.coords.lng.toFixed(4)} E
-                </span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="text-slate-500 font-medium">Recommended gear</span>
-                <span className="font-semibold text-slate-800 text-right">{navTask.materials}</span>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 mt-3 leading-relaxed">{navTask.notes}</p>
-
-            <div className="flex gap-2.5 mt-5">
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${navTask.coords.lat},${navTask.coords.lng}`}
-                target="_blank"
-                rel="noreferrer"
-                className="flex-1 h-10 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                Open in Google Maps ↗
-              </a>
-              <button
-                type="button"
-                onClick={() => setNavTask(null)}
-                className="h-10 px-4 rounded-xl border border-slate-200 text-slate-700 font-semibold text-xs sm:text-sm hover:bg-slate-50"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Interactive Navigate / Live GPS Directions Modal */}
+      <NavigateModal task={navTask} onClose={() => setNavTask(null)} />
     </div>
   )
 }

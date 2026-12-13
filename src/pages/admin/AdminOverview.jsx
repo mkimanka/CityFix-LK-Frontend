@@ -39,7 +39,7 @@ export default function AdminOverview() {
             System overview
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            All authorities and offices across Sri Lanka, in one view.
+            All authorities and offices across Western Province, in one view.
           </p>
         </div>
 
@@ -60,11 +60,18 @@ export default function AdminOverview() {
 
           <button
             type="button"
-            onClick={() => handleExport('PDF')}
+            onClick={() => window.print()}
             className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs sm:text-sm rounded-xl px-3.5 py-2 shadow-2xs transition cursor-pointer"
           >
             PDF
           </button>
+
+          <Link
+            to="/admin/reports"
+            className="border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium text-xs sm:text-sm rounded-xl px-3.5 py-2 shadow-2xs transition"
+          >
+            Full reports
+          </Link>
 
           <button
             type="button"
@@ -79,9 +86,12 @@ export default function AdminOverview() {
       {/* Row 1: 4 KPI Cards matching mockup */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         {/* Card 1: Total reports */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">Total reports</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">Total reports</span>
+            <span className="w-2 h-2 rounded-full bg-[#0f766e]" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.totalReports}
           </div>
           <span className="text-xs font-semibold text-emerald-700 mt-1 block">
@@ -90,9 +100,12 @@ export default function AdminOverview() {
         </div>
 
         {/* Card 2: Resolved */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">Resolved</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">Resolved</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.resolvedPercentage}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">
@@ -101,9 +114,12 @@ export default function AdminOverview() {
         </div>
 
         {/* Card 3: Active offices */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">Active offices</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">Active offices</span>
+            <span className="w-2 h-2 rounded-full bg-blue-500" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.activeOffices}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">
@@ -112,9 +128,12 @@ export default function AdminOverview() {
         </div>
 
         {/* Card 4: Registered users */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">Registered users</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">Registered users</span>
+            <span className="w-2 h-2 rounded-full bg-violet-500" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.registeredUsers}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">
@@ -124,15 +143,25 @@ export default function AdminOverview() {
       </div>
 
       {/* Row 2: Full-width SLA Breaches Alert Banner */}
-      <div className="bg-[#fee2e2]/40 border border-[#fca5a5] rounded-2xl p-5 sm:p-6 shadow-2xs">
-        <span className="text-xs sm:text-sm font-semibold text-[#991b1b]">SLA breaches</span>
-        <div className="text-3xl sm:text-4xl font-bold tracking-tight text-[#b91c1c] mt-1.5">
-          {data.kpis.slaBreaches}
+      <Link
+        to="/admin/escalations"
+        className="block bg-[#fee2e2]/40 hover:bg-[#fee2e2]/65 border border-[#fca5a5] rounded-2xl p-5 sm:p-6 shadow-2xs transition group"
+      >
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <span className="text-xs sm:text-sm font-semibold text-[#991b1b]">SLA breaches</span>
+            <div className="text-3xl sm:text-4xl font-bold tracking-tight text-[#b91c1c] mt-1.5">
+              {data.kpis.slaBreaches}
+            </div>
+            <span className="text-xs text-[#991b1b]/80 mt-1 block">
+              {data.kpis.slaBreachesNote}
+            </span>
+          </div>
+          <span className="text-xs sm:text-sm font-semibold text-[#991b1b] group-hover:translate-x-0.5 transition-transform shrink-0">
+            View breaches &rarr;
+          </span>
         </div>
-        <span className="text-xs text-[#991b1b]/80 mt-1 block">
-          {data.kpis.slaBreachesNote}
-        </span>
-      </div>
+      </Link>
 
       {/* Row 3: Two-Column Section (Authorities Compared on Left + Reports by Category on Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -286,7 +315,7 @@ export default function AdminOverview() {
               Export System Overview
             </h3>
             <p className="text-xs text-slate-500 mb-4">
-              Download national metrics, authority comparison, and platform health reports.
+              Download Western Province metrics, authority comparison, and platform health reports.
             </p>
 
             <div className="space-y-2 mb-5">
@@ -295,7 +324,7 @@ export default function AdminOverview() {
                 onClick={() => handleExport('PDF')}
                 className="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 font-semibold text-xs flex items-center justify-between transition"
               >
-                <span>National Executive Summary (PDF)</span>
+                <span>Western Province Executive Summary (PDF)</span>
                 <span className="text-slate-400">.pdf</span>
               </button>
               <button

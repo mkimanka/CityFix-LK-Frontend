@@ -1,7 +1,14 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENT_TICKETS } from '../../data/officeTicketsData.js'
+import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
+
+function normalizeTabParam(param) {
+  if (param === 'sla_risk' || param === 'sla_breached') return 'sla_breached'
+  if (param === 'verification') return 'verification'
+  return 'all'
+}
 
 export default function OfficeTickets() {
   const { user } = useAuth()
@@ -14,10 +21,35 @@ export default function OfficeTickets() {
     return DEPARTMENT_TICKETS[activeDept] || DEPARTMENT_TICKETS.RDA
   }, [activeDept])
 
-  // Initial state: default select CF-1042 and CF-1040 matching the mockup
+  const deptCrews = useMemo(() => {
+    const data = DEPARTMENT_CREWS_DATA[activeDept] || DEPARTMENT_CREWS_DATA.RDA
+    return data.engineers.map((e) => ({
+      value: `Crew ${e.crew}, ${e.name}`,
+      label: `Crew ${e.crew} · ${e.name} (${e.status} · ${e.tasks} tasks)`,
+    }))
+  }, [activeDept])
+
+  const searchQuery = (searchParams.get('q') || '').trim()
+
   const [tickets, setTickets] = useState(allDeptTickets)
-  const [selectedIds, setSelectedIds] = useState(() => new Set(['CF-1042', 'CF-1040']))
-  const [activeTab, setActiveTab] = useState(() => searchParams.get('filter') || 'all') // 'all' | 'sla_breached' | 'verification'
+  const [selectedIds, setSelectedIds] = useState(() => new Set())
+  const [activeTab, setActiveTab] = useState(() => normalizeTabParam(searchParams.get('filter')))
+
+  // Reset tickets & crew option when switching departments
+  useEffect(() => {
+    setTickets(allDeptTickets)
+    setSelectedIds(new Set())
+    setCurrentPage(1)
+  }, [allDeptTickets])
+
+  // Sync tab if navigated via dashboard links (?filter=sla_risk)
+  useEffect(() => {
+    const paramFilter = searchParams.get('filter')
+    if (paramFilter) {
+      setActiveTab(normalizeTabParam(paramFilter))
+      setCurrentPage(1)
+    }
+  }, [searchParams])
 
   // Dropdown filter states
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -32,9 +64,13 @@ export default function OfficeTickets() {
 
   // Assign modal state
   const [assignModalOpen, setAssignModalOpen] = useState(false)
-  const [selectedCrew, setSelectedCrew] = useState('Crew A, Kotte')
+  const [selectedCrew, setSelectedCrew] = useState(() => deptCrews[0]?.value || 'Crew A, Kotte')
   const [assignNotes, setAssignNotes] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
+
+  useEffect(() => {
+    setSelectedCrew(deptCrews[0]?.value || 'Crew A, Kotte')
+  }, [deptCrews])
 
   // Ticket quick view modal state
   const [viewTicket, setViewTicket] = useState(null)
@@ -44,9 +80,33 @@ export default function OfficeTickets() {
     setTimeout(() => setToastMsg(null), 3500)
   }
 
+  const slaUrgentCount = useMemo(() => tickets.filter((t) => t.slaUrgent).length, [tickets])
+  const verificationCount = useMemo(
+    () => tickets.filter((t) => t.status === 'Resolved').length,
+    [tickets]
+  )
+
   // Filtered tickets
   const filteredTickets = useMemo(() => {
+    const q = searchQuery.toLowerCase()
     return tickets.filter((t) => {
+      // Top search query (?q=)
+      if (q) {
+        const haystack = [
+          t.id,
+          t.title,
+          t.category,
+          t.location,
+          t.ward,
+          t.reportedBy,
+          t.assignedCrew,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        if (!haystack.includes(q)) return false
+      }
+
       // Tab filter
       if (activeTab === 'sla_breached' && !t.slaUrgent) return false
       if (activeTab === 'verification' && t.status !== 'Resolved') return false
@@ -65,7 +125,7 @@ export default function OfficeTickets() {
 
       return true
     })
-  }, [tickets, activeTab, categoryFilter, priorityFilter, statusFilter, wardFilter])
+  }, [tickets, searchQuery, activeTab, categoryFilter, priorityFilter, statusFilter, wardFilter])
 
   // Paginated records
   const paginatedTickets = useMemo(() => {
@@ -134,7 +194,7 @@ export default function OfficeTickets() {
             Tickets
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            142 tickets · 14 new today
+            {tickets.length} ticket{tickets.length === 1 ? '' : 's'} in {activeDept} · {slaUrgentCount} SLA urgent
           </p>
         </div>
 
@@ -153,6 +213,27 @@ export default function OfficeTickets() {
         </button>
       </div>
 
+      {/* Active Search Query Chip */}
+      {searchQuery && (
+        <div className="flex items-center gap-2 text-xs">
+          <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 text-[#0f766e] font-semibold">
+            <span>Search: &quot;{searchQuery}&quot; ({filteredTickets.length} found)</span>
+            <button
+              type="button"
+              onClick={() => {
+                const next = new URLSearchParams(searchParams)
+                next.delete('q')
+                setSearchParams(next)
+              }}
+              className="hover:text-slate-900 font-bold"
+              aria-label="Clear search"
+            >
+              ×
+            </button>
+          </span>
+        </div>
+      )}
+
       {/* Primary Filter Tabs */}
       <div>
         <div className="inline-flex p-1 bg-slate-100/90 rounded-2xl border border-slate-200/60 shadow-2xs">
@@ -168,7 +249,7 @@ export default function OfficeTickets() {
                 : 'text-slate-600 hover:text-slate-900 font-medium'
             }`}
           >
-            All tickets (142)
+            All tickets ({tickets.length})
           </button>
           <button
             type="button"
@@ -182,7 +263,7 @@ export default function OfficeTickets() {
                 : 'text-slate-600 hover:text-slate-900 font-medium'
             }`}
           >
-            SLA breached (4)
+            SLA breached ({slaUrgentCount})
           </button>
           <button
             type="button"
@@ -196,7 +277,7 @@ export default function OfficeTickets() {
                 : 'text-slate-600 hover:text-slate-900 font-medium'
             }`}
           >
-            Verification (2)
+            Verification ({verificationCount})
           </button>
         </div>
       </div>
@@ -522,10 +603,11 @@ export default function OfficeTickets() {
                   onChange={(e) => setSelectedCrew(e.target.value)}
                   className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30"
                 >
-                  <option value="Crew A, Kotte">Crew A, Kotte (Available · 4 active tasks)</option>
-                  <option value="Crew B, Kaduwela">Crew B, Kaduwela (Available · 3 active tasks)</option>
-                  <option value="Crew C, Maharagama">Crew C, Maharagama (Busy · 6 active tasks)</option>
-                  <option value="Crew D, Nugegoda">Crew D, Nugegoda (Available · 2 active tasks)</option>
+                  {deptCrews.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 

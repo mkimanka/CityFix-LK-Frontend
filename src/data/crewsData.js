@@ -193,3 +193,21 @@ export const DEPARTMENT_CREWS_DATA = {
     ],
   },
 }
+
+const STATUS_KEY_PREFIX = 'cityfix_engineer_status_'
+
+export function getSyncedEngineerStatus(deptId = 'RDA') {
+  try {
+    return localStorage.getItem(`${STATUS_KEY_PREFIX}${deptId}`)
+  } catch {
+    return null
+  }
+}
+
+export function setSyncedEngineerStatus(deptId = 'RDA', status) {
+  try {
+    localStorage.setItem(`${STATUS_KEY_PREFIX}${deptId}`, status)
+  } catch {
+    // Ignore storage errors
+  }
+}

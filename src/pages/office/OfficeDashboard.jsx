@@ -81,33 +81,45 @@ export default function OfficeDashboard() {
       {/* Row 1: 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         {/* Card 1: New today */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">New today</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">New today</span>
+            <span className="w-2 h-2 rounded-full bg-blue-500" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.newToday}
           </div>
         </div>
 
         {/* Card 2: In progress */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">In progress</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">In progress</span>
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.inProgress}
           </div>
         </div>
 
         {/* Card 3: Resolved this week */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">Resolved this week</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">Resolved this week</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.resolvedThisWeek}
           </div>
         </div>
 
         {/* Card 4: SLA at risk (soft red/pink styled card matching mockup) */}
-        <div className="bg-[#fee2e2]/40 border border-[#fca5a5] rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-semibold text-[#991b1b]">SLA at risk</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-[#b91c1c] mt-1.5">
+        <div className="bg-[#fee2e2]/45 border border-[#fca5a5] rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-semibold text-[#991b1b]">SLA at risk</span>
+            <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-[#b91c1c] mt-1.5 tabular-nums">
             {data.kpis.slaAtRisk}
           </div>
         </div>
@@ -293,7 +305,7 @@ export default function OfficeDashboard() {
               Open tickets map
             </h2>
             <Link
-              to="/office/tickets"
+              to="/office/map"
               className="text-xs font-semibold text-[#0f766e] hover:underline"
             >
               Full map →

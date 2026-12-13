@@ -3,7 +3,6 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import TopNavLayout from './layouts/TopNavLayout.jsx'
 import SidebarLayout from './layouts/SidebarLayout.jsx'
-import { PageStub } from './components/ui.jsx'
 import Login from './pages/auth/Login.jsx'
 import Register from './pages/auth/Register.jsx'
 import PublicDashboard from './pages/public/PublicDashboard.jsx'
@@ -19,9 +18,20 @@ import OfficeDashboard from './pages/office/OfficeDashboard.jsx'
 import OfficeTickets from './pages/office/OfficeTickets.jsx'
 import OfficeTicketDetail from './pages/office/TicketDetail.jsx'
 import OfficeCrews from './pages/office/OfficeCrews.jsx'
+import OfficeMapView from './pages/office/OfficeMapView.jsx'
+import OfficeVerification from './pages/office/OfficeVerification.jsx'
+import OfficeTransfers from './pages/office/OfficeTransfers.jsx'
+import OfficeReports from './pages/office/OfficeReports.jsx'
+import OfficeSettings from './pages/office/OfficeSettings.jsx'
 import AdminOverview from './pages/admin/AdminOverview.jsx'
 import AdminOffices from './pages/admin/AdminOffices.jsx'
+import AdminMap from './pages/admin/AdminMap.jsx'
+import AdminEscalations from './pages/admin/AdminEscalations.jsx'
 import AdminUsers from './pages/admin/AdminUsers.jsx'
+import AdminAI from './pages/admin/AdminAI.jsx'
+import AdminLogs from './pages/admin/AdminLogs.jsx'
+import AdminBroadcasts from './pages/admin/AdminBroadcasts.jsx'
+import AdminReports from './pages/admin/AdminReports.jsx'
 import AdminSystem from './pages/admin/AdminSystem.jsx'
 
 const citizenLinks = [
@@ -37,13 +47,23 @@ const engineerLinks = [
 const officeLinks = [
   { to: '/office/dashboard', label: 'Dashboard' },
   { to: '/office/tickets', label: 'Tickets' },
+  { to: '/office/map', label: 'Live map' },
+  { to: '/office/verification', label: 'Verification' },
   { to: '/office/crews', label: 'Crews' },
+  { to: '/office/transfers', label: 'Transfers' },
+  { to: '/office/reports', label: 'Reports' },
   { to: '/office/settings', label: 'Settings' },
 ]
 const adminLinks = [
   { to: '/admin/overview', label: 'Overview' },
   { to: '/admin/offices', label: 'Offices' },
+  { to: '/admin/map', label: 'Coverage map' },
+  { to: '/admin/escalations', label: 'SLA & alerts' },
   { to: '/admin/users', label: 'Users and roles' },
+  { to: '/admin/ai', label: 'AI engine' },
+  { to: '/admin/logs', label: 'Audit logs' },
+  { to: '/admin/broadcasts', label: 'Broadcasts' },
+  { to: '/admin/reports', label: 'Reports' },
   { to: '/admin/system', label: 'System' },
 ]
 
@@ -111,8 +131,12 @@ export default function App() {
           <Route path="/office/dashboard" element={<OfficeDashboard />} />
           <Route path="/office/tickets" element={<OfficeTickets />} />
           <Route path="/office/tickets/:id" element={<OfficeTicketDetail />} />
+          <Route path="/office/map" element={<OfficeMapView />} />
+          <Route path="/office/verification" element={<OfficeVerification />} />
           <Route path="/office/crews" element={<OfficeCrews />} />
-          <Route path="/office/settings" element={<PageStub title="Settings" note="Manage department profile, SLA thresholds, and crew dispatch rules." />} />
+          <Route path="/office/transfers" element={<OfficeTransfers />} />
+          <Route path="/office/reports" element={<OfficeReports />} />
+          <Route path="/office/settings" element={<OfficeSettings />} />
         </Route>
       </Route>
 
@@ -120,7 +144,13 @@ export default function App() {
         <Route element={<SidebarLayout links={adminLinks} dark title="Super admin" />}>
           <Route path="/admin/overview" element={<AdminOverview />} />
           <Route path="/admin/offices" element={<AdminOffices />} />
+          <Route path="/admin/map" element={<AdminMap />} />
+          <Route path="/admin/escalations" element={<AdminEscalations />} />
           <Route path="/admin/users" element={<AdminUsers />} />
+          <Route path="/admin/ai" element={<AdminAI />} />
+          <Route path="/admin/logs" element={<AdminLogs />} />
+          <Route path="/admin/broadcasts" element={<AdminBroadcasts />} />
+          <Route path="/admin/reports" element={<AdminReports />} />
           <Route path="/admin/system" element={<AdminSystem />} />
         </Route>
       </Route>

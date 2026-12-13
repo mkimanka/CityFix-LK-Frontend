@@ -1,9 +1,9 @@
 // Office Admin Dashboard data scoped by department (RDA, NWSDB, CEB, CMC)
 
 export const OFFICE_NOTIFICATIONS = [
-  { id: 1, text: 'Ticket CF-1042 SLA breached in 03h 12m', time: '10m ago', unread: true },
-  { id: 2, text: 'Crew A completed pothole repair on Temple Rd', time: '1h ago', unread: true },
-  { id: 3, text: '4 new road damage reports received in Kotte', time: '2h ago', unread: false },
+  { id: 1, text: 'Ticket CF-1042 SLA breached in 03h 12m', time: '10m ago', unread: true, to: '/office/tickets/CF-1042' },
+  { id: 2, text: 'Crew A completed pothole repair on Temple Rd', time: '1h ago', unread: true, to: '/office/verification' },
+  { id: 3, text: '4 new road damage reports received in Kotte', time: '2h ago', unread: false, to: '/office/tickets' },
 ]
 
 export const DEPARTMENT_OFFICE_DATA = {

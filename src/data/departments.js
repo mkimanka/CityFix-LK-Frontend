@@ -1,9 +1,33 @@
 // The four authorities. Staff pages read the user's department from AuthContext.
 export const DEPARTMENTS = [
-  { id: 'RDA', name: 'RDA, Road Development Authority', office: 'RDA Western Province' },
-  { id: 'NWSDB', name: 'NWSDB, Water Supply and Drainage Board', office: 'NWSDB Colombo Region' },
-  { id: 'CEB', name: 'CEB, Ceylon Electricity Board', office: 'CEB Colombo South' },
-  { id: 'CMC', name: 'Municipal and Urban Councils', office: 'Colombo Municipal Council' },
+  {
+    id: 'RDA',
+    name: 'RDA, Road Development Authority',
+    office: 'RDA Western Province',
+    adminName: 'M. Fernando',
+    adminInitials: 'MF',
+  },
+  {
+    id: 'NWSDB',
+    name: 'NWSDB, Water Supply and Drainage Board',
+    office: 'NWSDB Colombo Region',
+    adminName: 'R. Wijesinghe',
+    adminInitials: 'RW',
+  },
+  {
+    id: 'CEB',
+    name: 'CEB, Ceylon Electricity Board',
+    office: 'CEB Colombo South',
+    adminName: 'A. Bandara',
+    adminInitials: 'AB',
+  },
+  {
+    id: 'CMC',
+    name: 'Municipal and Urban Councils',
+    office: 'Colombo Municipal Council',
+    adminName: 'P. Gunasekara',
+    adminInitials: 'PG',
+  },
 ]
 
 export const ROLES = [

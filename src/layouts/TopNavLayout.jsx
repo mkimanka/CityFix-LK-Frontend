@@ -81,7 +81,7 @@ export default function TopNavLayout({ links }) {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col">
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs">
         <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex flex-wrap items-center justify-between gap-4">
           {/* Left: Logo + optional Role Badge + Nav Links */}
           <div className="flex min-w-0 flex-wrap items-center gap-4 sm:gap-6">
@@ -129,14 +129,14 @@ export default function TopNavLayout({ links }) {
             ) : (
               /* Citizen Header Right: Language Switcher + Notification Bell */
               <>
-                <div className="flex items-center gap-1 text-xs font-semibold">
+                <div className="flex items-center rounded-xl border border-slate-200/80 p-0.5 bg-slate-100/80 text-xs font-semibold">
                   <button
                     type="button"
                     onClick={() => handleLanguageChange('en')}
-                    className={`h-9 px-3 rounded-[9px] transition-colors ${
+                    className={`h-8 px-2.5 rounded-[9px] transition-all ${
                       lang === 'en'
-                        ? 'bg-[#0f766e] text-white font-bold shadow-2xs'
-                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-[#0f766e] text-white font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="English"
                   >
@@ -145,10 +145,10 @@ export default function TopNavLayout({ links }) {
                   <button
                     type="button"
                     onClick={() => handleLanguageChange('si')}
-                    className={`h-9 px-3 rounded-[9px] transition-colors ${
+                    className={`h-8 px-2.5 rounded-[9px] transition-all ${
                       lang === 'si'
-                        ? 'bg-[#0f766e] text-white font-bold shadow-2xs'
-                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-[#0f766e] text-white font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="සිංහල"
                   >
@@ -157,10 +157,10 @@ export default function TopNavLayout({ links }) {
                   <button
                     type="button"
                     onClick={() => handleLanguageChange('ta')}
-                    className={`h-9 px-2.5 rounded-[9px] transition-colors ${
+                    className={`h-8 px-2.5 rounded-[9px] transition-all ${
                       lang === 'ta'
-                        ? 'bg-[#0f766e] text-white font-bold shadow-2xs'
-                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-[#0f766e] text-white font-bold shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
                     }`}
                     title="தமிழ்"
                   >

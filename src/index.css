@@ -2,6 +2,7 @@
 
 @theme {
   --font-sans: "Inter", "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif;
   --color-brand: #0f766e;
   --color-brand-dark: #115e59;
   --color-brand-soft: #ccfbf1;
@@ -9,17 +10,66 @@
   --color-muted: #475569;
   --color-line: #cbd5e1;
   --color-surface: #f8fafc;
-  --radius-card: 12px;
+  --radius-card: 14px;
 }
 
-body { @apply bg-surface text-ink font-sans; margin: 0; }
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  @apply bg-surface text-ink font-sans selection:bg-[#ccfbf1] selection:text-[#115e59];
+  margin: 0;
+}
+
+@layer base {
+  h1, h2, h3 {
+    font-family: var(--font-display);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle refined scrollbars for tables and sidebars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.4);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+}
 
 /* Clean pill labels for Leaflet Western Province heatmap */
 .leaflet-tooltip.cityfix-map-label {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.94);
   border: 1px solid rgba(15, 23, 42, 0.14);
   border-radius: 9999px;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
   color: #0f172a;
   font-family: "Inter", "Noto Sans Sinhala", "Noto Sans Tamil", sans-serif;
   font-size: 11px;
