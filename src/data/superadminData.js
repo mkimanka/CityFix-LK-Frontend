@@ -48,7 +48,7 @@ export const SUPERADMIN_DATA = {
     {
       id: 'municipal',
       name: 'Municipal and Urban Councils',
-      fullName: 'Colombo & Greater Colombo Councils',
+      fullName: 'Western Province Municipal & Urban Councils',
       open: 310,
       resolved: '1,764',
       avgTime: '3.2 days',
@@ -94,8 +94,8 @@ export const SUPERADMIN_OFFICES = [
     active: 'On',
   },
   {
-    id: 'rda-cp',
-    name: 'RDA Central Province',
+    id: 'rda-gp',
+    name: 'RDA Gampaha District',
     parent: 'RDA',
     isParent: false,
     categories: ['Pothole', 'Road damage'],
@@ -151,8 +151,8 @@ export const SUPERADMIN_OFFICES = [
     active: 'On',
   },
   {
-    id: 'kmc',
-    name: 'Kandy Municipal Council',
+    id: 'nmc',
+    name: 'Negombo Municipal Council',
     parent: 'Municipal and Urban Councils',
     isParent: false,
     categories: ['Garbage', 'Drains'],

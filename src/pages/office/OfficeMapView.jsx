@@ -4,6 +4,7 @@ import { MapContainer, TileLayer, CircleMarker, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENT_TICKETS } from '../../data/officeTicketsData.js'
+import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
 
 const PRIORITY_COLORS = {
   Critical: '#dc2626',
@@ -34,17 +35,26 @@ export default function OfficeMapView() {
     [activeDept]
   )
 
+  const deptCrews = useMemo(() => {
+    const data = DEPARTMENT_CREWS_DATA[activeDept] || DEPARTMENT_CREWS_DATA.RDA
+    return data.engineers.map((e) => `Crew ${e.crew}, ${e.name}`)
+  }, [activeDept])
+
   const [tickets, setTickets] = useState(baseTickets)
   const [priorityFilter, setPriorityFilter] = useState('All')
   const [selectedId, setSelectedId] = useState(baseTickets[0]?.id || null)
   const [hoveredId, setHoveredId] = useState(null)
-  const [assignCrew, setAssignCrew] = useState('Crew A, Kotte')
+  const [assignCrew, setAssignCrew] = useState(() => deptCrews[0] || '')
   const [toastMsg, setToastMsg] = useState(null)
 
   useEffect(() => {
     setTickets(baseTickets)
     setSelectedId(baseTickets[0]?.id || null)
   }, [baseTickets])
+
+  useEffect(() => {
+    setAssignCrew(deptCrews[0] || '')
+  }, [deptCrews])
 
   const filteredTickets = useMemo(() => {
     if (priorityFilter === 'All') return tickets
@@ -215,10 +225,11 @@ export default function OfficeMapView() {
                   onChange={(e) => setAssignCrew(e.target.value)}
                   className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25"
                 >
-                  <option value="Crew A, Kotte">Crew A, Kotte</option>
-                  <option value="Crew B, Kaduwela">Crew B, Kaduwela</option>
-                  <option value="Crew C, Maharagama">Crew C, Maharagama</option>
-                  <option value="Crew D, Nugegoda">Crew D, Nugegoda</option>
+                  {deptCrews.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
               </div>
 
