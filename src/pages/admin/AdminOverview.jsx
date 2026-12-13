@@ -86,9 +86,12 @@ export default function AdminOverview() {
       {/* Row 1: 4 KPI Cards matching mockup */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         {/* Card 1: Total reports */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">Total reports</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">Total reports</span>
+            <span className="w-2 h-2 rounded-full bg-[#0f766e]" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.totalReports}
           </div>
           <span className="text-xs font-semibold text-emerald-700 mt-1 block">
@@ -97,9 +100,12 @@ export default function AdminOverview() {
         </div>
 
         {/* Card 2: Resolved */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">Resolved</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">Resolved</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.resolvedPercentage}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">
@@ -108,9 +114,12 @@ export default function AdminOverview() {
         </div>
 
         {/* Card 3: Active offices */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">Active offices</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">Active offices</span>
+            <span className="w-2 h-2 rounded-full bg-blue-500" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.activeOffices}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">
@@ -119,9 +128,12 @@ export default function AdminOverview() {
         </div>
 
         {/* Card 4: Registered users */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs hover:shadow-xs transition">
-          <span className="text-xs sm:text-sm font-medium text-slate-500">Registered users</span>
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5">
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs sm:text-sm font-medium text-slate-500">Registered users</span>
+            <span className="w-2 h-2 rounded-full bg-violet-500" />
+          </div>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1.5 tabular-nums">
             {data.kpis.registeredUsers}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">

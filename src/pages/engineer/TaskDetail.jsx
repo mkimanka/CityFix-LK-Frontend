@@ -6,6 +6,7 @@ import { ENGINEER_PROFILES, findTaskById } from '../../data/engineerTasks.js'
 import { setSyncedEngineerStatus } from '../../data/crewsData.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
 import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
+import NavigateModal from '../../components/NavigateModal.jsx'
 
 const SEVERITY_STYLE = {
   Critical: 'bg-red-100 text-red-700',
@@ -49,6 +50,7 @@ export default function TaskDetail() {
   )
   const [transferReason, setTransferReason] = useState('')
   const [cameraTarget, setCameraTarget] = useState(null) // null | 'before' | 'after'
+  const [navModalOpen, setNavModalOpen] = useState(false)
 
   const uploadSectionRef = useRef(null)
   const beforeInputRef = useRef(null)
@@ -211,17 +213,26 @@ export default function TaskDetail() {
               <div className="h-[200px] sm:h-[220px] rounded-xl bg-[#cbd5e1]/85 flex items-center justify-center text-xs sm:text-sm font-medium text-slate-700">
                 Citizen photo
               </div>
-              <LocationPinMap
-                lat={task.coords.lat}
-                lng={task.coords.lng}
-                color={
-                  task.severity === 'Critical'
-                    ? '#dc2626'
-                    : task.severity === 'Medium'
-                    ? '#d97706'
-                    : '#2563eb'
-                }
-              />
+              <div className="relative">
+                <LocationPinMap
+                  lat={task.coords.lat}
+                  lng={task.coords.lng}
+                  color={
+                    task.severity === 'Critical'
+                      ? '#dc2626'
+                      : task.severity === 'Medium'
+                      ? '#d97706'
+                      : '#2563eb'
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() => setNavModalOpen(true)}
+                  className="absolute top-2.5 right-2.5 z-10 px-2.5 py-1 rounded-lg bg-white/95 hover:bg-white border border-slate-200 shadow-xs text-[11px] font-semibold text-[#0f766e]"
+                >
+                  Open route map ↗
+                </button>
+              </div>
             </div>
           </section>
 
@@ -543,14 +554,13 @@ export default function TaskDetail() {
               Start work and upload proof
             </button>
 
-            <a
-              href={`https://www.google.com/maps/search/?api=1&query=${task.coords.lat},${task.coords.lng}`}
-              target="_blank"
-              rel="noreferrer"
-              className="w-full h-11 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs sm:text-sm inline-flex items-center justify-center transition-colors"
+            <button
+              type="button"
+              onClick={() => setNavModalOpen(true)}
+              className="w-full h-11 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors"
             >
-              Navigate to location
-            </a>
+              Navigate to location (Map &amp; GPS)
+            </button>
 
             <button
               type="button"
@@ -562,6 +572,12 @@ export default function TaskDetail() {
           </div>
         </div>
       </div>
+
+      {/* Live Navigation & Directions Modal */}
+      <NavigateModal
+        task={navModalOpen ? task : null}
+        onClose={() => setNavModalOpen(false)}
+      />
 
       {/* Live Camera Capture Modal (Before / After Proof) */}
       <CameraCaptureModal

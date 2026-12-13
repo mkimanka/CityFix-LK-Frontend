@@ -372,7 +372,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
         {/* Main Content Area + Top Header */}
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Top Navbar */}
-          <header className="bg-white border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 sm:gap-4 sticky top-0 z-30 shadow-2xs">
+          <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 sm:gap-4 sticky top-0 z-30 shadow-2xs">
             <div className="flex items-center gap-2.5 flex-1 min-w-0">
               <button
                 type="button"
@@ -389,13 +389,28 @@ export default function SidebarLayout({ links, dark = false, title }) {
 
               {/* Search Input matching mockup */}
               <form onSubmit={handleSearchSubmit} className="flex-1 max-w-xs sm:max-w-md">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search offices, users, tickets"
-                  className="w-full bg-[#f8fafc] border border-slate-200/90 rounded-xl px-4 py-1.5 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 focus:bg-white transition-all shadow-2xs"
-                />
+                <div className="relative">
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search offices, users, tickets"
+                    className="w-full bg-slate-50/90 border border-slate-200/90 rounded-xl pl-9 pr-4 py-1.5 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-[#0f766e]/12 focus:border-[#0f766e] focus:bg-white transition-all shadow-2xs"
+                  />
+                </div>
               </form>
             </div>
 
@@ -557,7 +572,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
       {/* Main Content Area + Top Header */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Navbar */}
-        <header className="bg-white border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 sticky top-0 z-30 shadow-2xs">
+        <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 sticky top-0 z-30 shadow-2xs">
           <div className="flex items-center gap-2">
             {/* Mobile Drawer Trigger */}
             <button
@@ -638,12 +653,25 @@ export default function SidebarLayout({ links, dark = false, title }) {
             className="flex-1 max-w-xs sm:max-w-md hidden md:block"
           >
             <div className="relative">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                aria-hidden="true"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search tickets, locations, crews"
-                className="w-full bg-[#f8fafc] border border-slate-200/90 rounded-xl px-4 py-1.5 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 focus:bg-white transition-all"
+                className="w-full bg-slate-50/90 border border-slate-200/90 rounded-xl pl-9 pr-4 py-1.5 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-[#0f766e]/12 focus:border-[#0f766e] focus:bg-white transition-all"
               />
             </div>
           </form>
