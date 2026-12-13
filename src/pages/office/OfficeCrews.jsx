@@ -1,7 +1,7 @@
-import { useState, useMemo, useRef } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
+import { DEPARTMENT_CREWS_DATA, getSyncedEngineerStatus } from '../../data/crewsData.js'
 import { DEPARTMENT_TICKETS } from '../../data/officeTicketsData.js'
 
 const AVATAR_BG_COLORS = [
@@ -31,6 +31,35 @@ export default function OfficeCrews() {
   const [phone, setPhone] = useState('')
   const [crew, setCrew] = useState(deptData.defaultCrew)
   const [region, setRegion] = useState(deptData.defaultRegion)
+
+  useEffect(() => {
+    const synced = getSyncedEngineerStatus(activeDept)
+    const baseEngineers = deptData.engineers
+    const primary = baseEngineers[0]
+    let nextEngineers = baseEngineers
+    let nextSummary = { ...deptData.summary }
+
+    if (synced && primary && primary.status !== synced) {
+      const toKey = (s) =>
+        s === 'Available' ? 'available' : s === 'On task' ? 'onTask' : 'offDuty'
+      const prevKey = toKey(primary.status)
+      const nextKey = toKey(synced)
+      nextEngineers = baseEngineers.map((eng, idx) =>
+        idx === 0 ? { ...eng, status: synced } : eng
+      )
+      nextSummary = {
+        ...nextSummary,
+        [prevKey]: Math.max(0, nextSummary[prevKey] - 1),
+        [nextKey]: nextSummary[nextKey] + 1,
+      }
+    }
+
+    setEngineers(nextEngineers)
+    setSummary(nextSummary)
+    setTotalEngineers(deptData.totalEngineers)
+    setCrew(deptData.defaultCrew)
+    setRegion(deptData.defaultRegion)
+  }, [deptData, activeDept])
 
   // Assign modal state
   const [assigningEngineer, setAssigningEngineer] = useState(null)
@@ -224,7 +253,7 @@ export default function OfficeCrews() {
                       {eng.crew}
                     </td>
 
-                    {/* Status Pill matching mockup */}
+                    {/* Read-only Live Field Status Pill */}
                     <td className="py-3 px-4">
                       <span
                         className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${

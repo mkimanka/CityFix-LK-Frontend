@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENT_TASKS, ENGINEER_PROFILES } from '../../data/engineerTasks.js'
+import { getSyncedEngineerStatus, setSyncedEngineerStatus } from '../../data/crewsData.js'
 
 const SEVERITY_STYLE = {
   Critical: 'bg-red-100 text-red-700',
@@ -31,12 +32,16 @@ export default function MyTasks() {
   const [proofNotes, setProofNotes] = useState('')
   const [navTask, setNavTask] = useState(null)
   const [toastMsg, setToastMsg] = useState(null)
+  const [dutyStatus, setDutyStatus] = useState(
+    () => getSyncedEngineerStatus(deptId) || 'Available'
+  )
   const proofInputRef = useRef(null)
 
   // Reset tasks if logged-in department changes
   useEffect(() => {
     setTasks(DEPARTMENT_TASKS[deptId] || DEPARTMENT_TASKS.RDA)
     setCompletedToday(2)
+    setDutyStatus(getSyncedEngineerStatus(deptId) || 'Available')
   }, [deptId])
 
   const showToast = (msg) => {
@@ -53,7 +58,15 @@ export default function MyTasks() {
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, status: 'In progress' } : t))
     )
+    setDutyStatus('On task')
+    setSyncedEngineerStatus(deptId, 'On task')
     showToast(`Started work on ${taskId}. Status updated to In progress.`)
+  }
+
+  const handleToggleDuty = (nextStatus) => {
+    setDutyStatus(nextStatus)
+    setSyncedEngineerStatus(deptId, nextStatus)
+    showToast(`Duty status set to ${nextStatus}.`)
   }
 
   const openProofModal = (task) => {
@@ -72,11 +85,16 @@ export default function MyTasks() {
     e.preventDefault()
     if (!proofTask) return
     const finishedId = proofTask.id
-    setTasks((prev) =>
-      prev.map((t) =>
+    setTasks((prev) => {
+      const next = prev.map((t) =>
         t.id === finishedId ? { ...t, status: 'Completed', slaAtRisk: false } : t
       )
-    )
+      const stillWorking = next.some((t) => t.status === 'In progress')
+      const nextDuty = stillWorking ? 'On task' : 'Available'
+      setDutyStatus(nextDuty)
+      setSyncedEngineerStatus(deptId, nextDuty)
+      return next
+    })
     setCompletedToday((c) => c + 1)
     setProofTask(null)
     showToast(`Completion proof uploaded for ${finishedId}. Marked completed!`)
@@ -95,11 +113,38 @@ export default function MyTasks() {
           </p>
         </div>
 
-        {toastMsg && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-3.5 py-2 rounded-xl shadow-2xs">
-            ✓ {toastMsg}
+        {/* Duty Status Switcher for Field Engineer */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80 text-xs font-semibold">
+            {['Available', 'Off duty'].map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                onClick={() => handleToggleDuty(opt)}
+                className={`px-3 py-1.5 rounded-lg transition-colors ${
+                  dutyStatus === opt
+                    ? opt === 'Available'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-slate-700 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
+            {dutyStatus === 'On task' && (
+              <span className="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-800 font-semibold ml-0.5">
+                On task
+              </span>
+            )}
           </div>
-        )}
+
+          {toastMsg && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold px-3.5 py-2 rounded-xl shadow-2xs">
+              ✓ {toastMsg}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* 4 Summary KPI Cards */}

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENTS, getDept } from '../../data/departments.js'
 import { ENGINEER_PROFILES, findTaskById } from '../../data/engineerTasks.js'
+import { setSyncedEngineerStatus } from '../../data/crewsData.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
 import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
 
@@ -64,6 +65,7 @@ export default function TaskDetail() {
   const handleStartAndScroll = () => {
     if (status === 'Assigned') {
       setStatus('In progress')
+      setSyncedEngineerStatus(deptId, 'On task')
       flashBanner('Work started — status updated to In progress.')
     }
     uploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -80,13 +82,17 @@ export default function TaskDetail() {
     const file = e.target.files?.[0]
     if (!file) return
     setAfterPhotoUrl(URL.createObjectURL(file))
-    if (status === 'Assigned') setStatus('In progress')
+    if (status === 'Assigned') {
+      setStatus('In progress')
+      setSyncedEngineerStatus(deptId, 'On task')
+    }
     flashBanner('After photo attached with GPS & timestamp.')
   }
 
   const handleMarkCompleted = (e) => {
     e.preventDefault()
     setStatus('Completed')
+    setSyncedEngineerStatus(deptId, 'Available')
     try {
       localStorage.setItem(
         draftKey,
@@ -567,7 +573,10 @@ export default function TaskDetail() {
             flashBanner('Before photo updated.')
           } else if (cameraTarget === 'after') {
             setAfterPhotoUrl(dataUrl)
-            if (status === 'Assigned') setStatus('In progress')
+            if (status === 'Assigned') {
+              setStatus('In progress')
+              setSyncedEngineerStatus(deptId, 'On task')
+            }
             flashBanner('After photo attached with GPS & timestamp.')
           }
         }}
