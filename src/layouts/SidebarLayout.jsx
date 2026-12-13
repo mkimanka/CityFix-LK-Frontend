@@ -4,7 +4,93 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { DEPARTMENTS, getDept } from '../data/departments.js'
 import { Logo } from '../components/ui.jsx'
 import { OFFICE_NOTIFICATIONS } from '../data/officeData.js'
+import { DEPARTMENT_VERIFICATIONS, DEPARTMENT_TRANSFERS } from '../data/officeWorkflowData.js'
 import { changeLanguage } from '../utils/translator.js'
+
+function SidebarIcon({ path }) {
+  const common = {
+    width: 16,
+    height: 16,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    className: 'shrink-0 opacity-85',
+    'aria-hidden': true,
+  }
+
+  switch (path) {
+    case '/office/dashboard':
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="7" height="9" rx="1.5" />
+          <rect x="14" y="3" width="7" height="5" rx="1.5" />
+          <rect x="14" y="12" width="7" height="9" rx="1.5" />
+          <rect x="3" y="16" width="7" height="5" rx="1.5" />
+        </svg>
+      )
+    case '/office/tickets':
+      return (
+        <svg {...common}>
+          <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+          <rect x="9" y="3" width="6" height="4" rx="1" />
+          <path d="M9 12h6M9 16h4" />
+        </svg>
+      )
+    case '/office/map':
+      return (
+        <svg {...common}>
+          <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+          <line x1="9" y1="3" x2="9" y2="18" />
+          <line x1="15" y1="6" x2="15" y2="21" />
+        </svg>
+      )
+    case '/office/verification':
+      return (
+        <svg {...common}>
+          <path d="M9 11l3 3L22 4" />
+          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+        </svg>
+      )
+    case '/office/crews':
+      return (
+        <svg {...common}>
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      )
+    case '/office/transfers':
+      return (
+        <svg {...common}>
+          <polyline points="17 1 21 5 17 9" />
+          <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+          <polyline points="7 23 3 19 7 15" />
+          <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+        </svg>
+      )
+    case '/office/reports':
+      return (
+        <svg {...common}>
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </svg>
+      )
+    case '/office/settings':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      )
+    default:
+      return null
+  }
+}
 
 export default function SidebarLayout({ links, dark = false, title }) {
   const { user, login, logout } = useAuth()
@@ -21,6 +107,20 @@ export default function SidebarLayout({ links, dark = false, title }) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [notifications, setNotifications] = useState(OFFICE_NOTIFICATIONS)
   const [searchQuery, setSearchQuery] = useState('')
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
+
+  const pendingVerifCount = (
+    DEPARTMENT_VERIFICATIONS[currentDeptId] || DEPARTMENT_VERIFICATIONS.RDA
+  ).filter((i) => i.status === 'Awaiting verification').length
+  const pendingTransferCount = (
+    DEPARTMENT_TRANSFERS[currentDeptId] || DEPARTMENT_TRANSFERS.RDA
+  ).filter((t) => t.status === 'Pending approval').length
+
+  const getBadgeCount = (path) => {
+    if (path === '/office/verification' && pendingVerifCount > 0) return pendingVerifCount
+    if (path === '/office/transfers' && pendingTransferCount > 0) return pendingTransferCount
+    return 0
+  }
 
   const handleLanguageChange = (newLang) => {
     setLang(newLang)
@@ -178,42 +278,117 @@ export default function SidebarLayout({ links, dark = false, title }) {
     )
   }
 
-  // Office Admin Layout matching mockup 1:1
+  // Office Admin Layout matching mockup 1:1 with responsive drawer & icons
   return (
     <div className="min-h-screen flex bg-[#f8fafc] text-slate-900 antialiased font-sans">
-      {/* Left Sidebar */}
-      <aside className="w-56 sm:w-60 bg-white border-r border-slate-200/80 p-5 flex flex-col gap-6 shrink-0 z-20">
-        {/* Brand Logo */}
-        <Link to="/office/dashboard" className="block">
-          <Logo />
-        </Link>
+      {/* Mobile Sidebar Backdrop */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs md:hidden"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
 
-        {/* Sidebar Nav Links */}
-        <nav className="flex flex-col gap-1.5">
-          {links.map((l) => (
-            <NavLink
-              key={l.to}
-              to={l.to}
-              className={({ isActive }) =>
-                `px-3.5 py-2.5 flex items-center rounded-xl text-sm transition-colors ${
-                  isActive
-                    ? 'bg-[#ccfbf1] text-[#115e59] font-semibold'
-                    : 'text-slate-700 hover:bg-slate-100/80 font-medium'
-                }`
-              }
+      {/* Left Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-60 bg-white border-r border-slate-200/80 p-5 flex flex-col justify-between gap-6 shrink-0 transition-transform duration-200 md:static md:translate-x-0 md:z-20 ${
+          mobileNavOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full'
+        }`}
+      >
+        <div className="space-y-6">
+          {/* Brand Logo */}
+          <div className="flex items-center justify-between">
+            <Link to="/office/dashboard" className="block" onClick={() => setMobileNavOpen(false)}>
+              <Logo />
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(false)}
+              aria-label="Close navigation"
+              className="md:hidden w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100"
             >
-              {l.label}
-            </NavLink>
-          ))}
-        </nav>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Sidebar Nav Links */}
+          <nav className="flex flex-col gap-1">
+            {links.map((l) => {
+              const badge = getBadgeCount(l.to)
+              return (
+                <NavLink
+                  key={l.to}
+                  to={l.to}
+                  onClick={() => setMobileNavOpen(false)}
+                  className={({ isActive }) =>
+                    `px-3.5 py-2.5 flex items-center justify-between gap-2.5 rounded-xl text-sm transition-colors ${
+                      isActive
+                        ? 'bg-[#ccfbf1] text-[#115e59] font-semibold'
+                        : 'text-slate-700 hover:bg-slate-100/80 font-medium'
+                    }`
+                  }
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <SidebarIcon path={l.to} />
+                    <span className="truncate">{l.label}</span>
+                  </span>
+                  {badge > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#0f766e] text-white shrink-0">
+                      {badge}
+                    </span>
+                  )}
+                </NavLink>
+              )
+            })}
+          </nav>
+        </div>
+
+        {/* Bottom Department Footer + Quick Log out */}
+        <div className="pt-4 border-t border-slate-100 space-y-2.5">
+          <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+            <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              Active office
+            </div>
+            <div className="text-xs font-bold text-slate-800 mt-0.5 truncate">
+              {currentDept.office}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              logout()
+              nav('/login')
+            }}
+            className="w-full px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-700 text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            Log out
+          </button>
+        </div>
       </aside>
 
       {/* Main Content Area + Top Header */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Navbar */}
         <header className="bg-white border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 sticky top-0 z-30 shadow-2xs">
-          {/* Left: Department Dropdown Pill */}
-          <div className="relative" ref={deptRef}>
+          <div className="flex items-center gap-2">
+            {/* Mobile Drawer Trigger */}
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open menu"
+              className="md:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+
+            {/* Left: Department Dropdown Pill */}
+            <div className="relative" ref={deptRef}>
             <button
               type="button"
               onClick={() => setDeptDropdownOpen((o) => !o)}
@@ -268,6 +443,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
                 ))}
               </div>
             )}
+          </div>
           </div>
 
           {/* Center: Search Box */}

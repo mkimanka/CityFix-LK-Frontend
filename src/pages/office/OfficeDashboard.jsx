@@ -293,7 +293,7 @@ export default function OfficeDashboard() {
               Open tickets map
             </h2>
             <Link
-              to="/office/tickets"
+              to="/office/map"
               className="text-xs font-semibold text-[#0f766e] hover:underline"
             >
               Full map →
