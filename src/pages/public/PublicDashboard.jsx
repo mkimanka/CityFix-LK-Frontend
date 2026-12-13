@@ -55,11 +55,11 @@ export default function PublicDashboard() {
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 antialiased flex flex-col font-sans">
       {/* Top Navbar - Full Screen Width */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs">
         <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-2.5 flex items-center justify-between gap-4">
           {/* Logo & Subtitle */}
           <Link to="/" className="flex items-center gap-3 group">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[10px] bg-[#0f766e] flex items-center justify-center text-white shadow-xs group-hover:bg-[#115e59] transition-colors">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-[11px] bg-gradient-to-br from-[#14b8a6] to-[#0f766e] flex items-center justify-center text-white shadow-xs shadow-teal-900/15 group-hover:scale-[1.03] transition-transform">
               <svg
                 width="18"
                 height="18"
@@ -184,7 +184,7 @@ export default function PublicDashboard() {
         {/* 2-Column Dashboard Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
           {/* Left Column: Map Card (~65% / 8 cols) */}
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-5">
+          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-5">
             {/* Category Filter Pills Bar */}
             <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-2.5 scrollbar-none">
               {CATEGORIES.map((cat) => {
@@ -234,7 +234,7 @@ export default function PublicDashboard() {
           {/* Right Column: 3 Metric Cards (~35% / 4 cols) */}
           <div className="lg:col-span-4 flex flex-col gap-3 sm:gap-3.5">
             {/* Card 1: Smart City Development Score */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 sm:p-4 flex items-center gap-3.5">
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-3.5 sm:p-4 flex items-center gap-3.5 hover:shadow-md transition-shadow">
               {/* Circular Gauge */}
               <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
                 <svg className="w-14 h-14 -rotate-90 transform" viewBox="0 0 54 54">

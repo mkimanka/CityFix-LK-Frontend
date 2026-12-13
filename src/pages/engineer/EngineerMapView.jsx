@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, CircleMarker, Polyline, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useAuth } from '../../context/AuthContext.jsx'
@@ -68,6 +68,26 @@ function createLeafletPinIcon(index, severity, isSelected) {
   })
 }
 
+function MapFocusController({ selectedTask, userLocation }) {
+  const map = useMap()
+  useEffect(() => {
+    if (selectedTask && userLocation) {
+      map.fitBounds(
+        [
+          [userLocation.lat, userLocation.lng],
+          [selectedTask.coords.lat, selectedTask.coords.lng],
+        ],
+        { padding: [44, 44], maxZoom: 15 }
+      )
+    } else if (selectedTask) {
+      map.setView([selectedTask.coords.lat, selectedTask.coords.lng], 15)
+    } else if (userLocation) {
+      map.setView([userLocation.lat, userLocation.lng], 14)
+    }
+  }, [map, selectedTask, userLocation])
+  return null
+}
+
 export default function EngineerMapView() {
   const { user } = useAuth()
   const deptId = user?.dept || 'RDA'
@@ -89,10 +109,35 @@ export default function EngineerMapView() {
   const [selectedTaskId, setSelectedTaskId] = useState(null)
   const [hoveredTaskId, setHoveredTaskId] = useState(null)
   const [mapMode, setMapMode] = useState('leaflet') // 'stylized' | 'leaflet'
+  const [myLocation, setMyLocation] = useState(null)
+  const [gpsStatus, setGpsStatus] = useState('idle') // 'idle' | 'locating' | 'ready' | 'error'
 
+  const selectedTask = mappedTasks.find((t) => t.id === selectedTaskId) || null
   const activeTask = mappedTasks.find(
     (t) => t.id === (hoveredTaskId || selectedTaskId)
   )
+
+  const handleFindMyGps = () => {
+    if (!navigator.geolocation) {
+      setGpsStatus('error')
+      return
+    }
+    setGpsStatus('locating')
+    setMapMode('leaflet')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setMyLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+        setGpsStatus('ready')
+      },
+      () => setGpsStatus('error'),
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
+  }
+
+  const getDirectionsHref = (task) =>
+    myLocation
+      ? `https://www.google.com/maps/dir/?api=1&origin=${myLocation.lat},${myLocation.lng}&destination=${task.coords.lat},${task.coords.lng}&travelmode=driving`
+      : `https://www.google.com/maps/dir/?api=1&destination=${task.coords.lat},${task.coords.lng}&travelmode=driving`
 
   // Map center for Leaflet (centered around Colombo/Kotte)
   const leafletCenter = [6.892, 79.905]
@@ -114,6 +159,27 @@ export default function EngineerMapView() {
         {/* Left Column: Map Container */}
         <div className="lg:col-span-7 xl:col-span-8">
           <div className="relative isolate z-0 w-full rounded-2xl overflow-hidden border border-slate-200/90 bg-[#edf3f0] shadow-2xs">
+            {/* Live GPS Location Button */}
+            <div className="absolute top-3.5 left-12 z-20 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleFindMyGps}
+                className="px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 shadow-2xs text-xs font-semibold text-slate-800 flex items-center gap-1.5"
+              >
+                <span className={`w-2 h-2 rounded-full ${myLocation ? 'bg-blue-600' : 'bg-slate-400'}`} />
+                {gpsStatus === 'locating'
+                  ? 'Locating GPS...'
+                  : myLocation
+                  ? 'GPS Active'
+                  : 'My GPS location'}
+              </button>
+              {gpsStatus === 'error' && (
+                <span className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-medium text-amber-800">
+                  GPS unavailable
+                </span>
+              )}
+            </div>
+
             {/* View Mode Toggle (Stylized Mockup vs Live Leaflet) */}
             <div className="absolute top-3.5 right-3.5 z-20 flex items-center bg-white/95 backdrop-blur-xs p-1 rounded-xl border border-slate-200 shadow-2xs text-xs font-medium">
               <button
@@ -278,10 +344,34 @@ export default function EngineerMapView() {
                   className="w-full h-full"
                   scrollWheelZoom={false}
                 >
+                  <MapFocusController selectedTask={selectedTask} userLocation={myLocation} />
                   <TileLayer
                     attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
                     url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                   />
+                  {myLocation && (
+                    <>
+                      {selectedTask && (
+                        <Polyline
+                          positions={[
+                            [myLocation.lat, myLocation.lng],
+                            [selectedTask.coords.lat, selectedTask.coords.lng],
+                          ]}
+                          pathOptions={{ color: '#0f766e', weight: 3.5, dashArray: '6 6' }}
+                        />
+                      )}
+                      <CircleMarker
+                        center={[myLocation.lat, myLocation.lng]}
+                        radius={14}
+                        pathOptions={{ stroke: false, fillColor: '#2563eb', fillOpacity: 0.22 }}
+                      />
+                      <CircleMarker
+                        center={[myLocation.lat, myLocation.lng]}
+                        radius={7}
+                        pathOptions={{ color: '#ffffff', weight: 2.5, fillColor: '#2563eb', fillOpacity: 1 }}
+                      />
+                    </>
+                  )}
                   {mappedTasks.map((task, idx) => {
                     const isSelected = selectedTaskId === task.id
                     const icon = createLeafletPinIcon(idx, task.severity, isSelected)
@@ -311,12 +401,22 @@ export default function EngineerMapView() {
                             <p className="text-[11px] text-slate-500 mb-2">
                               {task.location} · {task.distance}
                             </p>
-                            <Link
-                              to={`/engineer/tasks/${task.id}`}
-                              className="inline-block text-xs font-semibold text-[#0f766e] hover:underline"
-                            >
-                              Open task details →
-                            </Link>
+                            <div className="flex items-center gap-3">
+                              <Link
+                                to={`/engineer/tasks/${task.id}`}
+                                className="inline-block text-xs font-semibold text-[#0f766e] hover:underline"
+                              >
+                                Details →
+                              </Link>
+                              <a
+                                href={getDirectionsHref(task)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-block text-xs font-semibold text-blue-600 hover:underline"
+                              >
+                                Navigate ↗
+                              </a>
+                            </div>
                           </div>
                         </Popup>
                       </Marker>
@@ -371,8 +471,18 @@ export default function EngineerMapView() {
                       >
                         {task.title}
                       </Link>
-                      <div className="text-xs text-slate-500 mt-0.5">
-                        {task.distance}
+                      <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                        <span>{task.distance}</span>
+                        <span>·</span>
+                        <a
+                          href={getDirectionsHref(task)}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="font-semibold text-[#0f766e] hover:underline"
+                        >
+                          Directions ↗
+                        </a>
                       </div>
                     </div>
 

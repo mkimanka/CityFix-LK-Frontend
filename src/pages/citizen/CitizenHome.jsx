@@ -117,7 +117,7 @@ export default function CitizenHome() {
 
         <Link
           to="/citizen/report"
-          className="min-h-11 px-5 py-2.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-sm inline-flex items-center justify-center gap-2.5 shadow-xs transition-colors self-start sm:self-auto"
+          className="min-h-11 px-5 py-2.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-sm inline-flex items-center justify-center gap-2.5 shadow-sm shadow-teal-900/15 hover:-translate-y-0.5 transition-all self-start sm:self-auto"
         >
           {/* Camera Icon */}
           <svg
@@ -141,7 +141,7 @@ export default function CitizenHome() {
       {/* Main 2-Column Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Filterable Street Grid Map Card (~65% / 8 cols) */}
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
+        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-5">
           {/* Category Filter Pills */}
           <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
             {CITIZEN_CATEGORIES.map((cat) => {
