@@ -25,7 +25,13 @@ import OfficeReports from './pages/office/OfficeReports.jsx'
 import OfficeSettings from './pages/office/OfficeSettings.jsx'
 import AdminOverview from './pages/admin/AdminOverview.jsx'
 import AdminOffices from './pages/admin/AdminOffices.jsx'
+import AdminMap from './pages/admin/AdminMap.jsx'
+import AdminEscalations from './pages/admin/AdminEscalations.jsx'
 import AdminUsers from './pages/admin/AdminUsers.jsx'
+import AdminAI from './pages/admin/AdminAI.jsx'
+import AdminLogs from './pages/admin/AdminLogs.jsx'
+import AdminBroadcasts from './pages/admin/AdminBroadcasts.jsx'
+import AdminReports from './pages/admin/AdminReports.jsx'
 import AdminSystem from './pages/admin/AdminSystem.jsx'
 
 const citizenLinks = [
@@ -51,7 +57,13 @@ const officeLinks = [
 const adminLinks = [
   { to: '/admin/overview', label: 'Overview' },
   { to: '/admin/offices', label: 'Offices' },
+  { to: '/admin/map', label: 'Coverage map' },
+  { to: '/admin/escalations', label: 'SLA & alerts' },
   { to: '/admin/users', label: 'Users and roles' },
+  { to: '/admin/ai', label: 'AI engine' },
+  { to: '/admin/logs', label: 'Audit logs' },
+  { to: '/admin/broadcasts', label: 'Broadcasts' },
+  { to: '/admin/reports', label: 'Reports' },
   { to: '/admin/system', label: 'System' },
 ]
 
@@ -132,7 +144,13 @@ export default function App() {
         <Route element={<SidebarLayout links={adminLinks} dark title="Super admin" />}>
           <Route path="/admin/overview" element={<AdminOverview />} />
           <Route path="/admin/offices" element={<AdminOffices />} />
+          <Route path="/admin/map" element={<AdminMap />} />
+          <Route path="/admin/escalations" element={<AdminEscalations />} />
           <Route path="/admin/users" element={<AdminUsers />} />
+          <Route path="/admin/ai" element={<AdminAI />} />
+          <Route path="/admin/logs" element={<AdminLogs />} />
+          <Route path="/admin/broadcasts" element={<AdminBroadcasts />} />
+          <Route path="/admin/reports" element={<AdminReports />} />
           <Route path="/admin/system" element={<AdminSystem />} />
         </Route>
       </Route>

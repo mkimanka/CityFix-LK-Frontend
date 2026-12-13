@@ -22,7 +22,7 @@ export default function AdminOffices() {
   // Step 1 Details Form State
   const [officeName, setOfficeName] = useState('')
   const [parentAuthority, setParentAuthority] = useState('CEB')
-  const [region, setRegion] = useState('Central Province, Kandy')
+  const [region, setRegion] = useState('Western Province, Gampaha')
 
   // Step 2 Categories State
   const [selectedCategories, setSelectedCategories] = useState([
@@ -293,7 +293,7 @@ export default function AdminOffices() {
                   type="text"
                   value={officeName}
                   onChange={(e) => setOfficeName(e.target.value)}
-                  placeholder="For example: CEB Kandy Area"
+                  placeholder="For example: CEB Gampaha Area"
                   className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 shadow-2xs"
                 />
               </div>
@@ -326,7 +326,7 @@ export default function AdminOffices() {
                   type="text"
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
-                  placeholder="e.g. Central Province, Kandy"
+                  placeholder="e.g. Western Province, Gampaha"
                   className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 shadow-2xs"
                 />
               </div>
@@ -337,7 +337,7 @@ export default function AdminOffices() {
                   type="button"
                   onClick={() => {
                     setOfficeName('')
-                    setRegion('Central Province, Kandy')
+                    setRegion('Western Province, Gampaha')
                   }}
                   className="flex-1 py-2.5 px-4 border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm rounded-xl transition text-center shadow-2xs cursor-pointer"
                 >
@@ -424,7 +424,7 @@ export default function AdminOffices() {
                   required
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder="admin.kandy@ceb.lk"
+                  placeholder="admin.gampaha@ceb.lk"
                   className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 shadow-2xs"
                 />
               </div>

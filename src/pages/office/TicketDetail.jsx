@@ -1,13 +1,14 @@
-import { useState, useMemo } from 'react'
-import { useParams, Link, useNavigate, useOutletContext } from 'react-router-dom'
+import { useEffect, useState, useMemo } from 'react'
+import { useParams, Link, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { findOfficeTicketById } from '../../data/officeTicketsData.js'
+import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
+import { DEPARTMENTS } from '../../data/departments.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
 
 export default function TicketDetail() {
   const { id } = useParams()
   const { user } = useAuth()
-  const nav = useNavigate()
   const outletCtx = useOutletContext() || {}
   const activeDept = outletCtx.dept || user?.dept || 'RDA'
 
@@ -16,31 +17,39 @@ export default function TicketDetail() {
     return findOfficeTicketById(id, activeDept)
   }, [id, activeDept])
 
+  const deptCrews = useMemo(() => {
+    const data = DEPARTMENT_CREWS_DATA[activeDept] || DEPARTMENT_CREWS_DATA.RDA
+    return data.engineers.map((e) => `Crew ${e.crew}, ${e.name} (${e.status})`)
+  }, [activeDept])
+
+  const transferTargets = useMemo(() => {
+    return DEPARTMENTS.filter((d) => d.id !== activeDept).map((d) => d.office)
+  }, [activeDept])
+
   const [ticket, setTicket] = useState(initialTicket)
-  const [selectedCrew, setSelectedCrew] = useState('Crew R-14, Sunil Perera (Available)')
-  const [transferDept, setTransferDept] = useState('NWSDB Colombo Region')
+  const [selectedCrew, setSelectedCrew] = useState(() => deptCrews[0] || '')
+  const [transferDept, setTransferDept] = useState(() => transferTargets[0] || 'NWSDB Colombo Region')
   const [transferReason, setTransferReason] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
 
   // Priority change modal
   const [priorityModalOpen, setPriorityModalOpen] = useState(false)
-  const [tempPriority, setTempPriority] = useState(ticket.priority)
+  const [tempPriority, setTempPriority] = useState(initialTicket.priority)
 
   // Interactive timeline state
-  const [timeline, setTimeline] = useState(() => ticket.timeline || [
-    {
-      id: 1,
-      dotColor: '#0f766e',
-      title: 'Pending · 3 Nov, 08:14',
-      subtext: 'Received, AI detected a pothole',
-    },
-    {
-      id: 2,
-      dotColor: '#d97706',
-      title: 'Transferred from Kotte MC to RDA · 3 Nov, 09:40',
-      subtext: 'Reason: road issue, not municipal',
-    },
-  ])
+  const [timeline, setTimeline] = useState(() => initialTicket.timeline || [])
+
+  // Reset ticket & crew options if ticket ID or department changes
+  useEffect(() => {
+    setTicket(initialTicket)
+    setTempPriority(initialTicket.priority)
+    setTimeline(initialTicket.timeline || [])
+  }, [initialTicket])
+
+  useEffect(() => {
+    setSelectedCrew(deptCrews[0] || '')
+    setTransferDept(transferTargets[0] || 'NWSDB Colombo Region')
+  }, [deptCrews, transferTargets])
 
   const showToast = (msg) => {
     setToastMsg(msg)
@@ -278,21 +287,11 @@ export default function TicketDetail() {
                   onChange={(e) => setSelectedCrew(e.target.value)}
                   className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 cursor-pointer shadow-2xs"
                 >
-                  <option value="Crew R-14, Sunil Perera (Available)">
-                    Crew R-14, Sunil Perera (Available)
-                  </option>
-                  <option value="Crew A, Kotte (Available · 4 active tasks)">
-                    Crew A, Kotte (Available · 4 active tasks)
-                  </option>
-                  <option value="Crew B, Kaduwela (Available · 3 active tasks)">
-                    Crew B, Kaduwela (Available · 3 active tasks)
-                  </option>
-                  <option value="Crew C, Maharagama (Busy · 6 active tasks)">
-                    Crew C, Maharagama (Busy · 6 active tasks)
-                  </option>
-                  <option value="Crew D, Nugegoda (Available · 2 active tasks)">
-                    Crew D, Nugegoda (Available · 2 active tasks)
-                  </option>
+                  {deptCrews.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -335,10 +334,11 @@ export default function TicketDetail() {
                   onChange={(e) => setTransferDept(e.target.value)}
                   className="w-full border border-amber-300 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/30 cursor-pointer shadow-2xs"
                 >
-                  <option value="NWSDB Colombo Region">NWSDB Colombo Region</option>
-                  <option value="CEB Colombo South">CEB Colombo South</option>
-                  <option value="Colombo Municipal Council">Colombo Municipal Council</option>
-                  <option value="Kotte Municipal Council">Kotte Municipal Council</option>
+                  {transferTargets.map((office) => (
+                    <option key={office} value={office}>
+                      {office}
+                    </option>
+                  ))}
                 </select>
               </div>
 

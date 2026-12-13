@@ -1,10 +1,17 @@
-import { useState, useMemo, useRef } from 'react'
+import { useEffect, useState, useMemo, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { SUPERADMIN_USERS } from '../../data/superadminData.js'
 
 export default function AdminUsers() {
+  const [searchParams] = useSearchParams()
   const [users, setUsers] = useState(SUPERADMIN_USERS)
   const [activeRoleTab, setActiveRoleTab] = useState('All')
-  const [searchFilter, setSearchFilter] = useState('')
+  const [searchFilter, setSearchFilter] = useState(() => searchParams.get('q') || '')
+
+  useEffect(() => {
+    const q = searchParams.get('q')
+    if (q !== null) setSearchFilter(q)
+  }, [searchParams])
 
   // Create user form state
   const [fullName, setFullName] = useState('')
@@ -326,11 +333,11 @@ export default function AdminUsers() {
                 }`}
               >
                 <option value="RDA Western Province">RDA Western Province</option>
-                <option value="RDA Central Province">RDA Central Province</option>
+                <option value="RDA Gampaha District">RDA Gampaha District</option>
                 <option value="NWSDB Colombo Region">NWSDB Colombo Region</option>
                 <option value="CEB Colombo South">CEB Colombo South</option>
                 <option value="Colombo Municipal Council">Colombo Municipal Council</option>
-                <option value="Kandy Municipal Council">Kandy Municipal Council</option>
+                <option value="Negombo Municipal Council">Negombo Municipal Council</option>
                 <option value="Not applicable">Not applicable</option>
               </select>
             </div>
