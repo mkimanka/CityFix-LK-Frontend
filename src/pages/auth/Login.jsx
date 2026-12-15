@@ -1,39 +1,42 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AuthShell from '../../layouts/AuthShell.jsx'
-import { Button, Field, Select } from '../../components/ui.jsx'
+import { Button, Field } from '../../components/ui.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { DEPARTMENTS, ROLES, getRole } from '../../data/departments.js'
-
-const DEMO_EMAILS = {
-  citizen: 'nimali@example.lk',
-  engineer: 'sunil.p@rda.example.lk',
-  office: 'mfernando@rda.example.lk',
-  admin: 'admin@cityfix.example.lk',
-}
+import { getRole } from '../../data/departments.js'
+import { loginUser } from '../../api/auth.js'
 
 export default function Login() {
   const { login } = useAuth()
   const nav = useNavigate()
-  const [role, setRole] = useState('citizen')
-  const [dept, setDept] = useState('RDA')
-  const [identifier, setIdentifier] = useState('')
+  const location = useLocation()
+  const registered = location.state?.registered === true
+  const [identifier, setIdentifier] = useState(location.state?.identifier || '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const needsDept = role === 'engineer' || role === 'office'
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleSelectRole = (nextRole) => {
-    setRole(nextRole)
-    if (!identifier || Object.values(DEMO_EMAILS).includes(identifier)) {
-      setIdentifier(DEMO_EMAILS[nextRole] || '')
-    }
-  }
-
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
-    // Prototype auth: accepts demo/entered credentials and routes to the selected role portal.
-    login({ role, dept: needsDept ? dept : null, name: role })
-    nav(getRole(role).home)
+    setError('')
+
+    const cleanId = identifier.trim()
+    if (!cleanId || !password) {
+      return setError('Email or phone and password are required.')
+    }
+
+    setSubmitting(true)
+    try {
+      const data = await loginUser({ identifier: cleanId, password })
+      login(data.user, data.token)
+      const home = getRole(data.user?.role)?.home || '/'
+      nav(home, { replace: true })
+    } catch (err) {
+      setError(err.message || 'Invalid email/phone or password.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -48,32 +51,33 @@ export default function Login() {
             Welcome back
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Select your portal role and sign in to continue.
+            Sign in with your email or phone number. You&apos;ll be directed to your portal automatically.
           </p>
         </div>
 
-        <Select
-          label="Log in as"
-          id="role"
-          value={role}
-          onChange={(e) => handleSelectRole(e.target.value)}
-          options={ROLES.map((r) => ({ value: r.id, label: r.label }))}
-        />
+        {registered && !error && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-emerald-800"
+          >
+            Account created successfully. Please sign in to continue.
+          </div>
+        )}
 
-        {needsDept && (
-          <Select
-            label="Authority / Department"
-            id="dept"
-            value={dept}
-            onChange={(e) => setDept(e.target.value)}
-            options={DEPARTMENTS.map((d) => ({ value: d.id, label: d.name }))}
-          />
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-red-700"
+          >
+            {error}
+          </div>
         )}
 
         <Field
           label="Email or phone"
           id="id"
           type="text"
+          required
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           placeholder="name@example.lk or 07X XXX XXXX"
@@ -83,6 +87,7 @@ export default function Login() {
           label="Password"
           id="pw"
           type={showPassword ? 'text' : 'password'}
+          required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Enter your password"
@@ -109,8 +114,8 @@ export default function Login() {
           }
         />
 
-        <Button type="submit" className="h-[50px] text-sm sm:text-[15px] mt-1">
-          Sign in to {getRole(role).label} portal
+        <Button type="submit" disabled={submitting} className="h-[50px] text-sm sm:text-[15px] mt-1">
+          {submitting ? 'Signing in...' : 'Sign in'}
         </Button>
 
         <p className="text-center text-xs sm:text-sm text-slate-500 pt-1">
