@@ -1,5 +1,12 @@
 const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000/api').replace(/\/$/, '')
+export const API_ORIGIN = API_BASE.replace(/\/api$/, '')
 const TOKEN_KEY = 'cityfix_token'
+
+export const assetUrl = (url) => {
+  if (!url) return null
+  if (/^https?:\/\//i.test(url)) return url
+  return `${API_ORIGIN}${url.startsWith('/') ? '' : '/'}${url}`
+}
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY)
 export const setToken = (token) => {
@@ -7,9 +14,9 @@ export const setToken = (token) => {
 }
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY)
 
-export async function apiRequest(path, { method = 'GET', body, token } = {}) {
+export async function apiRequest(path, { method = 'GET', body, token, auth = true } = {}) {
   const isForm = body instanceof FormData
-  const authToken = token ?? getToken()
+  const authToken = auth ? (token ?? getToken()) : null
 
   const headers = {}
   if (authToken) headers.Authorization = `Bearer ${authToken}`

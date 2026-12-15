@@ -5,6 +5,85 @@ import { findOfficeTicketById } from '../../data/officeTicketsData.js'
 import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
 import { DEPARTMENTS } from '../../data/departments.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
+import { fetchTicketById } from '../../api/tickets.js'
+import { assetUrl } from '../../api/client.js'
+
+function formatEventTime(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('en-LK', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+const EVENT_DOT_COLOR = {
+  created: '#0f766e',
+  assigned: '#2563eb',
+  status: '#d97706',
+  proof: '#7c3aed',
+  resolved: '#16a34a',
+  'proof-rejected': '#dc2626',
+  transfer: '#ea580c',
+  escalation: '#dc2626',
+  duplicate: '#64748b',
+}
+
+function mapApiTicketDetail(row) {
+  const lat = Number(row.lat ?? 6.8905)
+  const lng = Number(row.lng ?? 79.9183)
+  const photos = Array.isArray(row.photos) ? row.photos : []
+  const primaryPhoto = assetUrl(row.photo || photos[0]?.url)
+  const timeline = (Array.isArray(row.timeline) ? row.timeline : []).map((e) => ({
+    id: e.id,
+    dotColor: EVENT_DOT_COLOR[e.type] || '#0f766e',
+    title: `${e.title}${e.created_at ? ` · ${formatEventTime(e.created_at)}` : ''}`,
+    subtext: [e.note, e.actor ? `by ${e.actor}` : ''].filter(Boolean).join(' — ') || e.type,
+  }))
+  const sev = row.severity_score ?? 5
+
+  return {
+    id: row.code || `CF-${1000 + Number(row.id)}`,
+    numericId: row.id,
+    title: row.title,
+    description: row.description || '',
+    category: row.category,
+    priority: row.priority || 'Medium',
+    status: row.status || 'Pending',
+    reportedBy: row.reported_by_name || 'Citizen',
+    reportedFull: `Reported ${formatEventTime(row.created_at)} by ${row.reported_by_name || 'Citizen'}`,
+    photoUrl: primaryPhoto,
+    photosCount: photos.length || (primaryPhoto ? 1 : 0),
+    photos: photos.map((p) => ({ ...p, url: assetUrl(p.url) })),
+    proofs: (Array.isArray(row.proofs) ? row.proofs : []).map((p) => ({
+      ...p,
+      photo_url: assetUrl(p.photo_url),
+    })),
+    comments: Array.isArray(row.comments) ? row.comments : [],
+    coords: { lat, lng },
+    fullAddress: row.address || row.ward || row.office || 'Western Province',
+    coordsText: `${lat.toFixed(4)} N, ${lng.toFixed(4)} E`,
+    aiAnalysis: {
+      detected: row.ai_detected || row.category,
+      confidence: row.ai_confidence != null ? `${Math.round(Number(row.ai_confidence))}%` : 'Fallback',
+      severity: `${sev} / 10`,
+      severityScore: sev,
+      duplicatesMerged: `${row.duplicates_merged ?? 0} report${row.duplicates_merged === 1 ? '' : 's'}`,
+    },
+    timeline:
+      timeline.length > 0
+        ? timeline
+        : [
+            {
+              id: 'created-fallback',
+              dotColor: '#0f766e',
+              title: `Ticket created · ${formatEventTime(row.created_at)}`,
+              subtext: `Routed to ${row.office || row.department_id}`,
+            },
+          ],
+  }
+}
 
 export default function TicketDetail() {
   const { id } = useParams()
@@ -27,6 +106,8 @@ export default function TicketDetail() {
   }, [activeDept])
 
   const [ticket, setTicket] = useState(initialTicket)
+  const [loadingTicket, setLoadingTicket] = useState(true)
+  const [isLive, setIsLive] = useState(false)
   const [selectedCrew, setSelectedCrew] = useState(() => deptCrews[0] || '')
   const [transferDept, setTransferDept] = useState(() => transferTargets[0] || 'NWSDB Colombo Region')
   const [transferReason, setTransferReason] = useState('')
@@ -39,12 +120,31 @@ export default function TicketDetail() {
   // Interactive timeline state
   const [timeline, setTimeline] = useState(() => initialTicket.timeline || [])
 
-  // Reset ticket & crew options if ticket ID or department changes
+  // Fetch live ticket detail from GET /api/tickets/:id (fallback to mock if offline / mock id)
   useEffect(() => {
-    setTicket(initialTicket)
-    setTempPriority(initialTicket.priority)
-    setTimeline(initialTicket.timeline || [])
-  }, [initialTicket])
+    let cancelled = false
+    setLoadingTicket(true)
+    fetchTicketById(id)
+      .then((data) => {
+        if (cancelled) return
+        const mapped = mapApiTicketDetail(data)
+        setTicket(mapped)
+        setTempPriority(mapped.priority)
+        setTimeline(mapped.timeline)
+        setIsLive(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setTicket(initialTicket)
+        setTempPriority(initialTicket.priority)
+        setTimeline(initialTicket.timeline || [])
+        setIsLive(false)
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingTicket(false)
+      })
+    return () => { cancelled = true }
+  }, [id, initialTicket])
 
   useEffect(() => {
     setSelectedCrew(deptCrews[0] || '')
@@ -151,10 +251,21 @@ export default function TicketDetail() {
 
         {/* Status Badges */}
         <div className="flex items-center gap-2 shrink-0">
+          {isLive && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Live
+            </span>
+          )}
+          {loadingTicket && (
+            <span className="text-xs text-slate-400">Loading...</span>
+          )}
           <span
             className={`px-3 py-1 rounded-full text-xs font-semibold ${
               ticket.priority === 'Critical'
                 ? 'bg-rose-100 text-rose-700'
+                : ticket.priority === 'High'
+                ? 'bg-orange-100 text-orange-800'
                 : ticket.priority === 'Medium'
                 ? 'bg-amber-100 text-amber-800'
                 : 'bg-emerald-100 text-emerald-800'
@@ -170,6 +281,8 @@ export default function TicketDetail() {
                 ? 'bg-amber-100 text-amber-800'
                 : ticket.status === 'Assigned'
                 ? 'bg-blue-100 text-blue-700'
+                : ticket.status === 'Awaiting verification'
+                ? 'bg-purple-100 text-purple-700'
                 : ticket.status === 'Transferred'
                 ? 'bg-orange-100 text-orange-800'
                 : 'bg-emerald-100 text-emerald-800'
@@ -189,9 +302,17 @@ export default function TicketDetail() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
               {/* Left: Citizen Photo */}
               <div>
-                <div className="w-full h-48 sm:h-56 bg-slate-200/90 rounded-xl flex items-center justify-center text-slate-600 text-xs sm:text-sm font-medium">
-                  Citizen photo ({ticket.photosCount || 2} attached)
-                </div>
+                {ticket.photoUrl ? (
+                  <img
+                    src={ticket.photoUrl}
+                    alt={ticket.title}
+                    className="w-full h-48 sm:h-56 object-cover rounded-xl bg-slate-200"
+                  />
+                ) : (
+                  <div className="w-full h-48 sm:h-56 bg-slate-200/90 rounded-xl flex items-center justify-center text-slate-600 text-xs sm:text-sm font-medium">
+                    Citizen photo ({ticket.photosCount || 0} attached)
+                  </div>
+                )}
               </div>
 
               {/* Right: AI Analysis */}

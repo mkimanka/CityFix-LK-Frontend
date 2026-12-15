@@ -31,11 +31,25 @@ const WESTERN_PROVINCE_POLYGON = [
 ]
 
 // Project lat/lng into the 520x420 SVG canvas so Province view renders ONLY Western Province large
-function toSvgPoint(lat, lng) {
+function toSvgCoords(lat, lng) {
   const x = Math.round(115 + ((lng - 79.83) / 0.4) * 290)
   const y = Math.round(24 + ((7.3 - lat) / 0.87) * 372)
+  return { x, y }
+}
+
+function toSvgPoint(lat, lng) {
+  const { x, y } = toSvgCoords(lat, lng)
   return `${x},${y}`
 }
+
+const WEIGHT_META = {
+  4: { label: 'Critical', color: '#ef4444', fillColor: 'rgba(239, 68, 68, 0.45)', radius: 26 },
+  3: { label: 'High', color: '#f97316', fillColor: 'rgba(249, 115, 22, 0.42)', radius: 22 },
+  2: { label: 'Medium', color: '#f59e0b', fillColor: 'rgba(245, 158, 11, 0.40)', radius: 18 },
+  1: { label: 'Low', color: '#10b981', fillColor: 'rgba(16, 185, 129, 0.38)', radius: 14 },
+}
+
+const getWeightMeta = (w) => WEIGHT_META[w] || WEIGHT_META[2]
 
 const WESTERN_PROVINCE_SVG_POINTS = WESTERN_PROVINCE_POLYGON.map(([lat, lng]) =>
   toSvgPoint(lat, lng)
@@ -103,12 +117,20 @@ function MapViewportController({ bounds, trigger, visible }) {
   return null
 }
 
-export default function CityHeatmap({ hotspots, activeCategory, onSelectArea, selectedArea }) {
+export default function CityHeatmap({
+  hotspots,
+  livePoints = null,
+  activeCategory,
+  onSelectArea,
+  selectedArea,
+}) {
   const [mapMode, setMapMode] = useState('leaflet') // 'leaflet' | 'stylized'
   const [activeRegion, setActiveRegion] = useState('all')
   const [fitTrigger, setFitTrigger] = useState(0)
   const [hoveredHotspot, setHoveredHotspot] = useState(null)
+  const [hoveredPoint, setHoveredPoint] = useState(null)
 
+  const hasLive = Array.isArray(livePoints)
   const currentRegionObj = REGION_VIEWS.find((r) => r.id === activeRegion) || REGION_VIEWS[0]
 
   const svgHotspots =
@@ -210,7 +232,7 @@ export default function CityHeatmap({ hotspots, activeCategory, onSelectArea, se
           </g>
 
           {/* Hotspot Circles + Center Dots */}
-          {svgHotspots.map((spot) => {
+          {!hasLive && svgHotspots.map((spot) => {
             const isHovered = hoveredHotspot?.id === spot.id
             const isSelected = selectedArea?.id === spot.id
 
@@ -234,6 +256,37 @@ export default function CityHeatmap({ hotspots, activeCategory, onSelectArea, se
                   cy={spot.svgY}
                   r={4.5}
                   fill={spot.color}
+                  stroke="#ffffff"
+                  strokeWidth="2"
+                />
+              </g>
+            )
+          })}
+
+          {/* Live Heatmap Points on SVG */}
+          {hasLive && livePoints.map((pt, idx) => {
+            const { x, y } = toSvgCoords(pt.lat, pt.lng)
+            const meta = getWeightMeta(pt.weight)
+            const isHovered = hoveredPoint?.idx === idx
+            return (
+              <g
+                key={`svg-pt-${idx}-${pt.lat}-${pt.lng}`}
+                className="cursor-pointer"
+                onMouseEnter={() => setHoveredPoint({ ...pt, idx, meta })}
+                onMouseLeave={() => setHoveredPoint(null)}
+              >
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={isHovered ? meta.radius + 4 : meta.radius}
+                  fill={meta.fillColor}
+                  className="transition-all duration-200"
+                />
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={5}
+                  fill={meta.color}
                   stroke="#ffffff"
                   strokeWidth="2"
                 />
@@ -310,7 +363,7 @@ export default function CityHeatmap({ hotspots, activeCategory, onSelectArea, se
             }}
           />
 
-          {hotspots.map((spot) => {
+          {!hasLive && hotspots.map((spot) => {
             const isSelected = selectedArea?.id === spot.id
             const isHovered = hoveredHotspot?.id === spot.id
             const dir = spot.labelDir || 'top'
@@ -396,43 +449,120 @@ export default function CityHeatmap({ hotspots, activeCategory, onSelectArea, se
               </Fragment>
             )
           })}
+
+          {hasLive && livePoints.map((pt, idx) => {
+            const meta = getWeightMeta(pt.weight)
+            const isHovered = hoveredPoint?.idx === idx
+            return (
+              <Fragment key={`live-pt-${idx}-${pt.lat}-${pt.lng}`}>
+                <CircleMarker
+                  center={[pt.lat, pt.lng]}
+                  radius={isHovered ? meta.radius + 5 : meta.radius}
+                  pathOptions={{
+                    color: meta.color,
+                    fillColor: meta.color,
+                    fillOpacity: isHovered ? 0.58 : 0.42,
+                    weight: isHovered ? 2 : 0,
+                    opacity: 0.9,
+                  }}
+                  eventHandlers={{
+                    mouseover: () => setHoveredPoint({ ...pt, idx, meta }),
+                    mouseout: () => setHoveredPoint(null),
+                  }}
+                >
+                  <Popup>
+                    <div className="text-sm p-1 notranslate" translate="no">
+                      <strong className="text-base text-slate-900">
+                        <span>{pt.category}</span>
+                      </strong>
+                      <div className="text-[11px] font-semibold mt-0.5" style={{ color: meta.color }}>
+                        <span>{`${meta.label} priority (weight ${pt.weight})`}</span>
+                      </div>
+                      <div className="mt-1 text-xs text-slate-500 tabular-nums">
+                        <span>{`${Number(pt.lat).toFixed(4)}, ${Number(pt.lng).toFixed(4)}`}</span>
+                      </div>
+                    </div>
+                  </Popup>
+                </CircleMarker>
+
+                <CircleMarker
+                  center={[pt.lat, pt.lng]}
+                  radius={5}
+                  pathOptions={{
+                    color: '#ffffff',
+                    weight: 2,
+                    fillColor: meta.color,
+                    fillOpacity: 1,
+                    interactive: false,
+                  }}
+                />
+              </Fragment>
+            )
+          })}
         </MapContainer>
+
+        {hasLive && livePoints.length === 0 && (
+          <div className="absolute inset-x-0 bottom-3 z-[1000] flex justify-center pointer-events-none">
+            <div className="bg-white/95 backdrop-blur-xs border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-600 shadow-sm">
+              No open issues on map for this category right now.
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Floating Issue Summary Card on Hover (always mounted, notranslate-safe) */}
       <div
         className={`absolute bottom-3 left-3 z-[1000] pointer-events-none bg-slate-900/95 text-white text-xs rounded-xl py-2.5 px-3.5 shadow-xl backdrop-blur-md border border-slate-700/80 max-w-xs transition-opacity duration-150 notranslate ${
-          hoveredHotspot ? 'opacity-100' : 'opacity-0'
+          hoveredHotspot || hoveredPoint ? 'opacity-100' : 'opacity-0'
         }`}
         translate="no"
       >
-        <div className="font-bold text-sm text-white flex items-center gap-1.5">
-          <span
-            className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
-            style={{ backgroundColor: hoveredHotspot?.color || '#0f766e' }}
-          />
-          <span>{hoveredHotspot?.name || ''}</span>
-        </div>
-        <div className="text-slate-300 mt-1 flex items-center gap-2">
-          <span>
-            <strong className="text-white">
-              <span>{hoveredHotspot?.openIssues ?? 0}</span>
-            </strong>
-            <span> open</span>
-          </span>
-          <span>•</span>
-          <span>
-            <strong className="text-emerald-400">
-              <span>{hoveredHotspot?.resolvedIssues ?? 0}</span>
-            </strong>
-            <span> resolved</span>
-          </span>
-          <span>•</span>
-          <span>{hoveredHotspot?.avgResolution || ''}</span>
-        </div>
-        <div className="text-[11px] text-slate-400 mt-1">
-          <span>{`Primary: ${hoveredHotspot?.primaryIssue || ''}`}</span>
-        </div>
+        {hoveredPoint ? (
+          <>
+            <div className="font-bold text-sm text-white flex items-center gap-1.5">
+              <span
+                className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
+                style={{ backgroundColor: hoveredPoint.meta?.color || '#0f766e' }}
+              />
+              <span>{hoveredPoint.category}</span>
+            </div>
+            <div className="text-slate-300 mt-1 flex items-center gap-2">
+              <span className="font-semibold text-white">{`${hoveredPoint.meta?.label} priority`}</span>
+              <span>•</span>
+              <span className="tabular-nums">{`${Number(hoveredPoint.lat).toFixed(4)}, ${Number(hoveredPoint.lng).toFixed(4)}`}</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="font-bold text-sm text-white flex items-center gap-1.5">
+              <span
+                className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
+                style={{ backgroundColor: hoveredHotspot?.color || '#0f766e' }}
+              />
+              <span>{hoveredHotspot?.name || ''}</span>
+            </div>
+            <div className="text-slate-300 mt-1 flex items-center gap-2">
+              <span>
+                <strong className="text-white">
+                  <span>{hoveredHotspot?.openIssues ?? 0}</span>
+                </strong>
+                <span> open</span>
+              </span>
+              <span>•</span>
+              <span>
+                <strong className="text-emerald-400">
+                  <span>{hoveredHotspot?.resolvedIssues ?? 0}</span>
+                </strong>
+                <span> resolved</span>
+              </span>
+              <span>•</span>
+              <span>{hoveredHotspot?.avgResolution || ''}</span>
+            </div>
+            <div className="text-[11px] text-slate-400 mt-1">
+              <span>{`Primary: ${hoveredHotspot?.primaryIssue || ''}`}</span>
+            </div>
+          </>
+        )}
       </div>
     </div>
   )

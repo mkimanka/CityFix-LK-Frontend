@@ -1,7 +1,9 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import NearbyIssuesMap from '../../components/NearbyIssuesMap.jsx'
+import { fetchNearbyTickets, fetchTicketById } from '../../api/tickets.js'
+import { assetUrl } from '../../api/client.js'
 import {
   CITIZEN_CATEGORIES,
   SORT_OPTIONS,
@@ -10,8 +12,60 @@ import {
   CITIZEN_I18N,
 } from '../../data/citizenData.js'
 
+const DEFAULT_COORDS = [6.8895, 79.908]
+
+const CATEGORY_TO_FILTER = {
+  Pothole: 'pothole',
+  'Water leak': 'water',
+  Garbage: 'garbage',
+  Streetlight: 'streetlight',
+}
+
+function formatDistance(meters) {
+  if (!Number.isFinite(meters)) return 'Nearby'
+  if (meters < 1000) return `${Math.round(meters)} m away`
+  return `${(meters / 1000).toFixed(1)} km away`
+}
+
+function formatRelativeTime(iso) {
+  if (!iso) return 'Recently'
+  const diffMin = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (diffMin < 1) return 'Just now'
+  if (diffMin < 60) return `${diffMin}m ago`
+  const hrs = Math.round(diffMin / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.round(hrs / 24)
+  return days === 1 ? 'Yesterday' : `${days} days ago`
+}
+
+function mapNearbyTicket(row) {
+  return {
+    id: row.id,
+    code: row.code,
+    title: row.title,
+    category: CATEGORY_TO_FILTER[row.category] || 'pothole',
+    photoLabel: row.category || 'Issue',
+    photoUrl: assetUrl(row.photo),
+    distanceM: row.distance_m ?? 0,
+    distanceText: formatDistance(row.distance_m),
+    upvotes: row.upvotes ?? 0,
+    severity: row.priority || 'Medium',
+    status: row.status || 'Pending',
+    department: row.office || row.department_id || 'Assigned authority',
+    reportedAt: formatRelativeTime(row.created_at),
+    location:
+      row.address ||
+      `${Number(row.lat).toFixed(4)} N, ${Number(row.lng).toFixed(4)} E`,
+    description: row.description || `${row.category} reported near this area (${row.code}).`,
+    lat: Number(row.lat),
+    lng: Number(row.lng),
+    featured: true,
+  }
+}
+
 const SEVERITY_STYLE = {
   Critical: 'bg-red-100 text-red-700',
+  High: 'bg-orange-100 text-orange-800',
   Medium: 'bg-amber-100 text-amber-800',
   Low: 'bg-emerald-100 text-emerald-700',
 }
@@ -19,12 +73,14 @@ const SEVERITY_STYLE = {
 const STATUS_STYLE = {
   Assigned: 'bg-blue-100 text-blue-700',
   'In progress': 'bg-amber-100 text-amber-800',
+  'Awaiting verification': 'bg-purple-100 text-purple-700',
   Pending: 'bg-slate-200/80 text-slate-700',
   Resolved: 'bg-emerald-100 text-emerald-700',
 }
 
 const SEVERITY_WEIGHT = {
-  Critical: 3,
+  Critical: 4,
+  High: 3,
   Medium: 2,
   Low: 1,
 }
@@ -35,16 +91,78 @@ export default function CitizenHome() {
   const lang = outletCtx.lang || 'en'
   const t = CITIZEN_I18N[lang] || CITIZEN_I18N.en
 
-  const [issues, setIssues] = useState(NEARBY_ISSUES)
+  const [userCoords, setUserCoords] = useState(DEFAULT_COORDS)
+  const [issues, setIssues] = useState([])
+  const [loadingNearby, setLoadingNearby] = useState(true)
+  const [usingLiveData, setUsingLiveData] = useState(false)
+  const [locating, setLocating] = useState(false)
   const [upvotedIds, setUpvotedIds] = useState(() => new Set())
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [sortBy, setSortBy] = useState('nearest')
-  const [radiusIndex, setRadiusIndex] = useState(1) // Default: 1 km
+  const [radiusIndex, setRadiusIndex] = useState(2) // Default: 2 km
   const [showAll, setShowAll] = useState(false)
   const [hoveredIssueId, setHoveredIssueId] = useState(null)
   const [selectedIssue, setSelectedIssue] = useState(null)
+  const [selectedDetail, setSelectedDetail] = useState(null)
+
+  useEffect(() => {
+    if (!selectedIssue || !usingLiveData) {
+      setSelectedDetail(null)
+      return
+    }
+    let cancelled = false
+    setSelectedDetail(null)
+    fetchTicketById(selectedIssue.id)
+      .then((data) => {
+        if (!cancelled) setSelectedDetail(data)
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedDetail(null)
+      })
+    return () => { cancelled = true }
+  }, [selectedIssue?.id, usingLiveData])
 
   const currentRadius = RADIUS_OPTIONS[radiusIndex]
+
+  useEffect(() => {
+    let cancelled = false
+    setLoadingNearby(true)
+    fetchNearbyTickets({
+      lat: userCoords[0],
+      lng: userCoords[1],
+      radius: currentRadius.value,
+    })
+      .then((rows) => {
+        if (cancelled) return
+        setIssues(Array.isArray(rows) ? rows.map(mapNearbyTicket) : [])
+        setUsingLiveData(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setIssues(NEARBY_ISSUES)
+        setUsingLiveData(false)
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingNearby(false)
+      })
+    return () => { cancelled = true }
+  }, [userCoords[0], userCoords[1], currentRadius.value])
+
+  const handleUseMyGps = () => {
+    if (!navigator.geolocation) return
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords([
+          Number(pos.coords.latitude.toFixed(5)),
+          Number(pos.coords.longitude.toFixed(5)),
+        ])
+        setLocating(false)
+      },
+      () => setLocating(false),
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
+  }
 
   const firstName = useMemo(() => {
     if (!user?.name || user.name.toLowerCase() === 'citizen') return 'Nimali'
@@ -165,18 +283,34 @@ export default function CitizenHome() {
 
           {/* Search Radius & Sort Controls */}
           <div className="flex flex-wrap items-center justify-between gap-3 mt-3 mb-4">
-            <button
-              type="button"
-              onClick={cycleRadius}
-              title="Click to change search radius"
-              className="text-xs sm:text-[13px] text-slate-600 hover:text-slate-900 transition-colors"
-            >
-              <span>{t.searchRadius}</span>
-              <span>: </span>
-              <strong className="font-bold text-slate-900">
-                <span>{currentRadius.label}</span>
-              </strong>
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={cycleRadius}
+                title="Click to change search radius"
+                className="text-xs sm:text-[13px] text-slate-600 hover:text-slate-900 transition-colors"
+              >
+                <span>{t.searchRadius}</span>
+                <span>: </span>
+                <strong className="font-bold text-slate-900">
+                  <span>{currentRadius.label}</span>
+                </strong>
+              </button>
+              <button
+                type="button"
+                onClick={handleUseMyGps}
+                disabled={locating}
+                className="text-xs font-semibold text-[#0f766e] hover:text-[#115e59] hover:underline disabled:opacity-50"
+              >
+                {locating ? 'Locating...' : 'Use my GPS'}
+              </button>
+              {usingLiveData && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  Live ({filteredIssues.length})
+                </span>
+              )}
+            </div>
 
             <div className="flex items-center gap-2.5">
               <label htmlFor="citizen-sort" className="text-xs sm:text-[13px] text-slate-500 font-medium">
@@ -207,6 +341,7 @@ export default function CitizenHome() {
           {/* Interactive Street Map */}
           <NearbyIssuesMap
             issues={filteredIssues}
+            center={userCoords}
             selectedIssueId={selectedIssue?.id}
             hoveredIssueId={hoveredIssueId}
             onSelectIssue={(issue) => setSelectedIssue(issue)}
@@ -249,9 +384,13 @@ export default function CitizenHome() {
             </button>
           </div>
 
-          {visibleListIssues.length === 0 ? (
+          {loadingNearby ? (
             <div className="bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-sm text-slate-500">
-              No issues reported in this category within {currentRadius.label}.
+              Loading nearby issues...
+            </div>
+          ) : visibleListIssues.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-sm text-slate-500">
+              No issues reported in this category within {currentRadius.label}. Try clicking Search radius to expand.
             </div>
           ) : (
             <div className="flex flex-col gap-3.5">
@@ -270,11 +409,19 @@ export default function CitizenHome() {
                         : 'border-slate-200/80 shadow-2xs hover:border-slate-300'
                     }`}
                   >
-                    {/* Photo Placeholder Thumbnail */}
-                    <div className="w-[72px] h-[72px] rounded-xl bg-[#cbd5e1]/85 shrink-0 flex flex-col items-center justify-center text-center px-1.5 text-[11px] font-medium text-slate-700 leading-tight">
-                      <span>Photo</span>
-                      <span>{issue.photoLabel}</span>
-                    </div>
+                    {/* Photo Thumbnail */}
+                    {issue.photoUrl ? (
+                      <img
+                        src={issue.photoUrl}
+                        alt={issue.title}
+                        className="w-[72px] h-[72px] rounded-xl object-cover shrink-0 bg-slate-200"
+                      />
+                    ) : (
+                      <div className="w-[72px] h-[72px] rounded-xl bg-[#cbd5e1]/85 shrink-0 flex flex-col items-center justify-center text-center px-1.5 text-[11px] font-medium text-slate-700 leading-tight">
+                        <span>Photo</span>
+                        <span>{issue.photoLabel}</span>
+                      </div>
+                    )}
 
                     {/* Issue Metadata */}
                     <div className="flex-1 min-w-0">
@@ -325,10 +472,18 @@ export default function CitizenHome() {
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-14 h-14 rounded-xl bg-[#cbd5e1]/85 shrink-0 flex flex-col items-center justify-center text-center text-[11px] font-medium text-slate-700 leading-tight">
-                  <span>Photo</span>
-                  <span>{selectedIssue.photoLabel}</span>
-                </div>
+                {selectedIssue.photoUrl ? (
+                  <img
+                    src={selectedIssue.photoUrl}
+                    alt={selectedIssue.title}
+                    className="w-14 h-14 rounded-xl object-cover shrink-0 bg-slate-200"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-xl bg-[#cbd5e1]/85 shrink-0 flex flex-col items-center justify-center text-center text-[11px] font-medium text-slate-700 leading-tight">
+                    <span>Photo</span>
+                    <span>{selectedIssue.photoLabel}</span>
+                  </div>
+                )}
                 <div>
                   <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
                     {selectedIssue.title}
@@ -383,6 +538,25 @@ export default function CitizenHome() {
                 <span className="font-semibold text-slate-800 text-right">{selectedIssue.department}</span>
               </div>
             </div>
+
+            {selectedDetail?.timeline?.length > 0 && (
+              <div className="mb-4 pt-3 border-t border-slate-100">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  Status timeline
+                </div>
+                <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
+                  {selectedDetail.timeline.map((ev) => (
+                    <div key={ev.id} className="flex items-start gap-2 text-xs">
+                      <span className="w-2 h-2 rounded-full bg-[#0f766e] mt-1.5 shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-semibold text-slate-800">{ev.title}</span>
+                        {ev.note && <span className="text-slate-500"> — {ev.note}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center gap-2.5 mt-5">
               <button

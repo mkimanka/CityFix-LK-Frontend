@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENTS, getDept } from '../../data/departments.js'
@@ -7,9 +7,64 @@ import { setSyncedEngineerStatus } from '../../data/crewsData.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
 import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
 import NavigateModal from '../../components/NavigateModal.jsx'
+import { fetchTicketById } from '../../api/tickets.js'
+import { assetUrl } from '../../api/client.js'
+
+function formatSlaRemaining(minutesLeft, breached) {
+  if (breached || minutesLeft <= 0) return 'SLA Breached'
+  if (minutesLeft < 60) return `${minutesLeft}m left`
+  const hrs = Math.floor(minutesLeft / 60)
+  const mins = minutesLeft % 60
+  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`
+}
+
+function formatDateTime(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('en-LK', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+function mapApiTask(row, fallbackTask) {
+  const lat = Number(row.lat ?? fallbackTask.coords.lat)
+  const lng = Number(row.lng ?? fallbackTask.coords.lng)
+  const photos = Array.isArray(row.photos) ? row.photos : []
+  const reportPhoto = assetUrl(row.photo || photos.find((p) => p.kind === 'report')?.url)
+  const afterPhoto = assetUrl(
+    photos.find((p) => p.kind === 'after')?.url || row.proofs?.[row.proofs.length - 1]?.photo_url
+  )
+  return {
+    ...fallbackTask,
+    id: row.code || `CF-${1000 + Number(row.id)}`,
+    numericId: row.id,
+    dept: row.department_id || fallbackTask.dept,
+    office: row.office || fallbackTask.office,
+    title: row.title,
+    description: row.description || `${row.category} reported at ${row.address || 'location'}.`,
+    category: row.category,
+    severity: row.priority || 'Medium',
+    severityScore: `${row.severity_score ?? 5} / 10`,
+    status: row.status,
+    coords: { lat, lng },
+    shortAddress: row.address || row.ward || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+    slaAtRisk: Boolean(row.sla_breached) || (row.sla_minutes_left ?? 999) < 240,
+    slaRemaining: formatSlaRemaining(row.sla_minutes_left ?? 0, row.sla_breached),
+    dueLabel: row.sla_due ? `Due ${formatDateTime(row.sla_due)}` : fallbackTask.dueLabel,
+    reportedTime: formatDateTime(row.created_at),
+    assignedTime: formatDateTime(row.assigned_at) || 'Recently',
+    photoUrl: reportPhoto,
+    afterPhotoUrl: afterPhoto,
+    timeline: Array.isArray(row.timeline) ? row.timeline : [],
+    proofs: Array.isArray(row.proofs) ? row.proofs : [],
+  }
+}
 
 const SEVERITY_STYLE = {
   Critical: 'bg-red-100 text-red-700',
+  High: 'bg-orange-100 text-orange-800',
   Medium: 'bg-amber-100 text-amber-800',
   Low: 'bg-emerald-100 text-emerald-700',
 }
@@ -17,6 +72,8 @@ const SEVERITY_STYLE = {
 const STATUS_STYLE = {
   Assigned: 'bg-blue-100 text-blue-700',
   'In progress': 'bg-amber-100 text-amber-800',
+  'Awaiting verification': 'bg-purple-100 text-purple-700',
+  Resolved: 'bg-emerald-100 text-emerald-700',
   Completed: 'bg-emerald-100 text-emerald-700',
   'Transfer requested': 'bg-red-100 text-red-700',
 }
@@ -25,7 +82,9 @@ export default function TaskDetail() {
   const { id } = useParams()
   const { user } = useAuth()
   const deptId = user?.dept || 'RDA'
-  const task = findTaskById(id, deptId)
+  const fallbackTask = findTaskById(id, deptId)
+  const [task, setTask] = useState(fallbackTask)
+  const [isLive, setIsLive] = useState(false)
   const dept = getDept(task.dept || deptId)
   const profile = ENGINEER_PROFILES[task.dept || deptId] || ENGINEER_PROFILES.RDA
 
@@ -41,6 +100,26 @@ export default function TaskDetail() {
   const [status, setStatus] = useState(savedDraft?.status || task.status)
   const [beforePhotoUrl, setBeforePhotoUrl] = useState(savedDraft?.beforePhotoUrl || null)
   const [afterPhotoUrl, setAfterPhotoUrl] = useState(savedDraft?.afterPhotoUrl || null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchTicketById(id)
+      .then((data) => {
+        if (cancelled) return
+        const mapped = mapApiTask(data, fallbackTask)
+        setTask(mapped)
+        setStatus(mapped.status)
+        if (mapped.photoUrl) setBeforePhotoUrl((prev) => prev || mapped.photoUrl)
+        if (mapped.afterPhotoUrl) setAfterPhotoUrl((prev) => prev || mapped.afterPhotoUrl)
+        setIsLive(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setTask(fallbackTask)
+        setIsLive(false)
+      })
+    return () => { cancelled = true }
+  }, [id, deptId])
   const [workNotes, setWorkNotes] = useState(savedDraft?.workNotes || '')
   const [bannerMsg, setBannerMsg] = useState(null)
   const [actionNotice, setActionNotice] = useState(null)
@@ -188,6 +267,12 @@ export default function TaskDetail() {
             {status}
           </span>
           <span className="text-xs sm:text-sm font-medium text-slate-500">{task.id}</span>
+          {isLive && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Live
+            </span>
+          )}
         </div>
 
         {bannerMsg && (
@@ -210,9 +295,17 @@ export default function TaskDetail() {
           {/* Card 1: Citizen Photo & Map Preview */}
           <section className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div className="h-[200px] sm:h-[220px] rounded-xl bg-[#cbd5e1]/85 flex items-center justify-center text-xs sm:text-sm font-medium text-slate-700">
-                Citizen photo
-              </div>
+              {task.photoUrl ? (
+                <img
+                  src={task.photoUrl}
+                  alt={task.title}
+                  className="h-[200px] sm:h-[220px] w-full rounded-xl object-cover bg-slate-200"
+                />
+              ) : (
+                <div className="h-[200px] sm:h-[220px] rounded-xl bg-[#cbd5e1]/85 flex items-center justify-center text-xs sm:text-sm font-medium text-slate-700">
+                  Citizen photo
+                </div>
+              )}
               <div className="relative">
                 <LocationPinMap
                   lat={task.coords.lat}
@@ -251,6 +344,25 @@ export default function TaskDetail() {
             <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 mb-3.5">
               Progress
             </h2>
+            {isLive && task.timeline?.length > 0 ? (
+              <ul className="space-y-3">
+                {task.timeline.map((ev) => (
+                  <li key={ev.id} className="flex items-start gap-3">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
+                    <div>
+                      <div className="text-xs sm:text-[13px] text-slate-800">
+                        <strong className="font-bold text-slate-900">{ev.title}</strong>
+                        {ev.actor ? ` · ${ev.actor}` : ''}
+                      </div>
+                      {ev.note && <div className="text-xs text-slate-500 mt-0.5">{ev.note}</div>}
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        {formatDateTime(ev.created_at)}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
             <ul className="space-y-3">
               <li className="flex items-start gap-3">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
@@ -314,6 +426,7 @@ export default function TaskDetail() {
                 </div>
               </li>
             </ul>
+            )}
           </section>
 
           {/* Card 4: Upload Proof of Work */}
