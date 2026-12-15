@@ -142,10 +142,18 @@ export default function AccountPage() {
   const defaultName =
     user?.name && user.name.toLowerCase() !== 'citizen' ? user.name : 'Nimal Perera'
   const [fullName, setFullName] = useState(defaultName)
-  const [phone, setPhone] = useState('077 123 4567')
-  const [email, setEmail] = useState('nimal.perera@example.com')
-  const [selectedLang, setSelectedLang] = useState(lang)
+  const [phone, setPhone] = useState(user?.phone || '')
+  const [email, setEmail] = useState(user?.email || '')
+  const [selectedLang, setSelectedLang] = useState(user?.language || lang)
   const [savedNotice, setSavedNotice] = useState(false)
+
+  useEffect(() => {
+    if (!user) return
+    if (user.name) setFullName(user.name)
+    setPhone(user.phone || '')
+    setEmail(user.email || '')
+    if (user.language) setSelectedLang(user.language)
+  }, [user])
 
   // Notification preferences
   const [prefs, setPrefs] = useState({

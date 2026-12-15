@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthShell from '../../layouts/AuthShell.jsx'
 import { Button, Field, Select } from '../../components/ui.jsx'
-import { useAuth } from '../../context/AuthContext.jsx'
+import { registerCitizen } from '../../api/auth.js'
 
 const WESTERN_WARDS = [
   { value: 'Colombo 07', label: 'Colombo 07 — Cinnamon Gardens' },
@@ -16,16 +16,54 @@ const WESTERN_WARDS = [
 ]
 
 export default function Register() {
-  const { login } = useAuth()
   const nav = useNavigate()
   const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [ward, setWard] = useState('Kotte')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [agreed, setAgreed] = useState(true)
   const [showPw, setShowPw] = useState(false)
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault()
-    login({ role: 'citizen', dept: null, name: fullName.trim() || 'Citizen' })
-    nav('/citizen/home')
+    setError('')
+
+    const name = fullName.trim()
+    const cleanEmail = email.trim()
+    const cleanPhone = phone.trim()
+
+    if (!name) return setError('Full name is required.')
+    if (!cleanEmail && !cleanPhone) return setError('Please enter an email address or phone number.')
+    if (password.length < 8) return setError('Password must be at least 8 characters.')
+    if (password !== confirmPassword) return setError('Passwords do not match.')
+    if (!agreed) return setError('Please agree to the Terms of use and Privacy policy.')
+
+    setSubmitting(true)
+    try {
+      await registerCitizen({
+        name,
+        email: cleanEmail,
+        phone: cleanPhone,
+        password,
+        ward,
+        language: 'en',
+      })
+      nav('/login', {
+        replace: true,
+        state: {
+          registered: true,
+          identifier: cleanEmail || cleanPhone,
+        },
+      })
+    } catch (err) {
+      setError(err.message || 'Registration failed. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -44,17 +82,41 @@ export default function Register() {
           </p>
         </div>
 
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-red-700"
+          >
+            {error}
+          </div>
+        )}
+
         <Field
           label="Full name"
           id="name"
+          required
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           placeholder="Your full name"
         />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <Field label="Email" id="email" type="email" placeholder="name@example.lk" />
-          <Field label="Phone" id="phone" type="tel" placeholder="07X XXX XXXX" />
+          <Field
+            label="Email"
+            id="email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="name@example.lk"
+          />
+          <Field
+            label="Phone"
+            id="phone"
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="07X XXX XXXX"
+          />
         </div>
 
         <Select
@@ -70,6 +132,10 @@ export default function Register() {
             label="Password"
             id="pw"
             type={showPw ? 'text' : 'password'}
+            required
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
             placeholder="8+ characters"
             rightSlot={
               <button
@@ -89,6 +155,10 @@ export default function Register() {
             label="Confirm password"
             id="pw2"
             type={showPw ? 'text' : 'password'}
+            required
+            minLength={8}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
             placeholder="Re-enter password"
           />
         </div>
@@ -96,7 +166,8 @@ export default function Register() {
         <label className="flex items-start gap-2.5 text-xs text-slate-600 py-1 cursor-pointer select-none">
           <input
             type="checkbox"
-            defaultChecked
+            checked={agreed}
+            onChange={(e) => setAgreed(e.target.checked)}
             className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#0f766e] accent-[#0f766e]"
           />
           <span>
@@ -106,8 +177,8 @@ export default function Register() {
           </span>
         </label>
 
-        <Button type="submit" className="h-[50px] text-sm sm:text-[15px]">
-          Create citizen account
+        <Button type="submit" disabled={submitting} className="h-[50px] text-sm sm:text-[15px]">
+          {submitting ? 'Creating account...' : 'Create citizen account'}
         </Button>
 
         <p className="text-center text-xs sm:text-sm text-slate-500">
