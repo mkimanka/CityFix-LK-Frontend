@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import CityHeatmap from '../../components/CityHeatmap.jsx'
 import { changeLanguage } from '../../utils/translator.js'
+import { fetchPublicHeatmap, fetchPublicStats } from '../../api/public.js'
 import {
   CATEGORIES,
   TIMEFRAMES,
@@ -14,6 +15,21 @@ import {
   PUBLIC_RECENT_UPDATES,
   I18N,
 } from '../../data/dashboardData.js'
+
+const CATEGORY_TO_DEPT = {
+  potholes: 'RDA',
+  water: 'NWSDB',
+  garbage: 'CMC',
+  streetlight: 'CEB',
+}
+
+const CATEGORY_TO_API = {
+  all: null,
+  potholes: 'Pothole',
+  water: 'Water leak',
+  garbage: 'Garbage',
+  streetlight: 'Streetlight',
+}
 
 const AUTHORITY_BADGE = {
   CMC: 'bg-teal-50 text-[#0f766e] border-teal-200/80',
@@ -29,6 +45,49 @@ export default function PublicDashboard() {
   const [selectedArea, setSelectedArea] = useState(null)
   const [hoveredDay, setHoveredDay] = useState(null)
   const [toastMsg, setToastMsg] = useState(null)
+  const [liveStats, setLiveStats] = useState(null)
+  const [statsLoading, setStatsLoading] = useState(true)
+  const [statsError, setStatsError] = useState(null)
+  const [heatmapPoints, setHeatmapPoints] = useState(null)
+  const [heatmapLoading, setHeatmapLoading] = useState(true)
+
+  useEffect(() => {
+    let cancelled = false
+    setStatsLoading(true)
+    fetchPublicStats()
+      .then((data) => {
+        if (cancelled) return
+        setLiveStats(data)
+        setStatsError(null)
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setStatsError(err.message || 'Unable to load live stats')
+      })
+      .finally(() => {
+        if (!cancelled) setStatsLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    setHeatmapLoading(true)
+    const apiCategory = CATEGORY_TO_API[selectedCategory] || null
+    fetchPublicHeatmap(apiCategory)
+      .then((points) => {
+        if (cancelled) return
+        setHeatmapPoints(Array.isArray(points) ? points : [])
+      })
+      .catch(() => {
+        if (cancelled) return
+        setHeatmapPoints(null)
+      })
+      .finally(() => {
+        if (!cancelled) setHeatmapLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [selectedCategory])
 
   const handleLanguageChange = (newLang) => {
     setLang(newLang)
@@ -36,14 +95,111 @@ export default function PublicDashboard() {
   }
 
   const t = I18N[lang] || I18N.en
-  const stats = CATEGORY_STATS[selectedCategory] || CATEGORY_STATS.all
   const tfMeta = TIMEFRAME_MULTIPLIER[timeframe] || TIMEFRAME_MULTIPLIER['30d']
 
-  const scaledResolvedCount = Math.round(stats.resolvedCount * tfMeta.factor).toLocaleString()
-  const scaledOpenCount = Math.max(12, Math.round(stats.openCount * Math.min(tfMeta.factor, 2.2)))
+  const stats = useMemo(() => {
+    if (!liveStats) return CATEGORY_STATS[selectedCategory] || CATEGORY_STATS.all
 
-  // Hotspots adjusted by selected category
+    if (selectedCategory === 'all') {
+      const open = liveStats.open ?? Math.max(0, (liveStats.totalIssues ?? 0) - (liveStats.resolved ?? 0))
+      return {
+        score: liveStats.developmentScore ?? 0,
+        resolvedRate: `${liveStats.resolutionRate ?? 0}%`,
+        resolvedRateNum: liveStats.resolutionRate ?? 0,
+        avgTime: `${liveStats.avgResolutionDays ?? 0} ${t.days}`,
+        openCount: open,
+        resolvedCount: liveStats.resolved ?? 0,
+      }
+    }
+
+    const deptCode = CATEGORY_TO_DEPT[selectedCategory]
+    const deptRow = liveStats.leaderboard?.find((b) => b.department === deptCode)
+    if (deptRow) {
+      const open = deptRow.open ?? Math.max(0, (deptRow.total ?? 0) - (deptRow.resolved ?? 0))
+      return {
+        score: deptRow.score ?? 0,
+        resolvedRate: `${deptRow.resolutionRate ?? 0}%`,
+        resolvedRateNum: deptRow.resolutionRate ?? 0,
+        avgTime: `${deptRow.avgDays ?? 0} ${t.days}`,
+        openCount: open,
+        resolvedCount: deptRow.resolved ?? 0,
+      }
+    }
+
+    return CATEGORY_STATS[selectedCategory] || CATEGORY_STATS.all
+  }, [liveStats, selectedCategory, t.days])
+
+  const leaderboardRows = useMemo(() => {
+    if (!liveStats?.leaderboard?.length) return LEADERBOARD
+    return liveStats.leaderboard.map((item) => ({
+      rank: item.rank,
+      office: item.name,
+      deptId: item.department,
+      avgTurnaround: `${item.avgDays} ${t.days}`,
+      resolutionRate: `${item.resolutionRate}%`,
+      resolutionRateNum: item.resolutionRate,
+      resolvedCount: item.resolved ?? 0,
+      totalCount: item.total ?? 0,
+      score: item.score,
+    }))
+  }, [liveStats, t.days])
+
+  const categoryBreakdown = useMemo(() => {
+    if (!liveStats?.leaderboard?.length) return CATEGORY_BREAKDOWN
+    const totalAll = liveStats.leaderboard.reduce((sum, b) => sum + (b.total ?? 0), 0)
+    return CATEGORY_BREAKDOWN.map((cat) => {
+      const deptCode = CATEGORY_TO_DEPT[cat.id]
+      const deptRow = liveStats.leaderboard.find((b) => b.department === deptCode)
+      const count = deptRow?.total ?? 0
+      const share = totalAll > 0 ? Math.round((count / totalAll) * 100) : 0
+      return { ...cat, count, share }
+    })
+  }, [liveStats])
+
+  const scaledResolvedCount = liveStats
+    ? stats.resolvedCount.toLocaleString()
+    : Math.round(stats.resolvedCount * tfMeta.factor).toLocaleString()
+  const scaledOpenCount = liveStats
+    ? stats.openCount
+    : Math.max(12, Math.round(stats.openCount * Math.min(tfMeta.factor, 2.2)))
+
+  // Hotspots adjusted by live heatmap points (or category fallback if backend is offline)
   const currentHotspots = useMemo(() => {
+    if (Array.isArray(heatmapPoints)) {
+      const counts = new Map()
+      const topCat = new Map()
+      for (const pt of heatmapPoints) {
+        let best = HOTSPOTS[0]
+        let bestDist = Infinity
+        for (const spot of HOTSPOTS) {
+          const d = (spot.lat - pt.lat) ** 2 + (spot.lng - pt.lng) ** 2
+          if (d < bestDist) {
+            bestDist = d
+            best = spot
+          }
+        }
+        counts.set(best.id, (counts.get(best.id) || 0) + 1)
+        if (!topCat.has(best.id) && pt.category) topCat.set(best.id, pt.category)
+      }
+      return HOTSPOTS.map((spot) => {
+        const open = counts.get(spot.id) || 0
+        const color = open >= 3 ? '#ef4444' : open >= 1 ? '#f59e0b' : '#10b981'
+        const fillColor =
+          open >= 3
+            ? 'rgba(239, 68, 68, 0.42)'
+            : open >= 1
+              ? 'rgba(245, 158, 11, 0.42)'
+              : 'rgba(16, 185, 129, 0.35)'
+        return {
+          ...spot,
+          openIssues: open,
+          color,
+          fillColor,
+          primaryIssue: topCat.get(spot.id) || spot.primaryIssue,
+        }
+      })
+    }
+
     return HOTSPOTS.map((spot) => {
       let factor = 1.0
       if (selectedCategory !== 'all') {
@@ -60,7 +216,7 @@ export default function PublicDashboard() {
         openIssues: Math.max(2, Math.round(spot.openIssues * factor)),
       }
     })
-  }, [selectedCategory])
+  }, [selectedCategory, heatmapPoints])
 
   // Top 4 priority hotspot towns for quick inspection
   const topPriorityHotspots = useMemo(() => {
@@ -80,7 +236,7 @@ export default function PublicDashboard() {
 
   const handleDownloadOpenData = () => {
     const headers = ['Rank', 'Authority Office', 'Dept Code', 'Resolved Issues', 'Avg Turnaround', 'Resolution Rate']
-    const rows = LEADERBOARD.map((item) =>
+    const rows = leaderboardRows.map((item) =>
       [item.rank, item.office, item.deptId, item.resolvedCount, item.avgTurnaround, item.resolutionRate]
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(',')
@@ -202,8 +358,12 @@ export default function PublicDashboard() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
           <div>
             <div className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200/80 text-[11px] font-semibold text-[#0f766e] mb-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Western Province Live Civic Observatory
+              <span className={`w-1.5 h-1.5 rounded-full ${liveStats ? 'bg-emerald-500 animate-pulse' : statsError ? 'bg-amber-500' : 'bg-slate-400 animate-pulse'}`} />
+              {liveStats
+                ? `Western Province Live Civic Observatory · ${liveStats.totalIssues} total reports`
+                : statsLoading
+                  ? 'Connecting to live city telemetry...'
+                  : 'Western Province Civic Observatory (preview mode)'}
             </div>
             <h1 className="text-2xl sm:text-[30px] font-bold tracking-tight text-slate-900 leading-tight">
               {t.headline}
@@ -350,12 +510,17 @@ export default function PublicDashboard() {
                 </div>
 
                 <span className="text-[11px] font-medium text-slate-400 hidden sm:inline">
-                  Click any hub on the map to inspect ward metrics
+                  {Array.isArray(heatmapPoints)
+                    ? `${heatmapPoints.length} live open issue${heatmapPoints.length === 1 ? '' : 's'} on map`
+                    : heatmapLoading
+                      ? 'Loading live map points...'
+                      : 'Click any hub on the map to inspect ward metrics'}
                 </span>
               </div>
 
               <CityHeatmap
                 hotspots={currentHotspots}
+                livePoints={heatmapPoints}
                 activeCategory={selectedCategory}
                 onSelectArea={(spot) => setSelectedArea(spot)}
                 selectedArea={selectedArea}
@@ -400,7 +565,7 @@ export default function PublicDashboard() {
                 )}
               </div>
               <div className="space-y-3">
-                {CATEGORY_BREAKDOWN.map((cat) => {
+                {categoryBreakdown.map((cat) => {
                   const isFocused = selectedCategory === cat.id
                   return (
                     <button
@@ -622,7 +787,7 @@ export default function PublicDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                {LEADERBOARD.map((item) => (
+                {leaderboardRows.map((item) => (
                   <tr key={item.rank} className="hover:bg-slate-50/70 transition-colors group">
                     <td className="py-3 px-4">
                       <span

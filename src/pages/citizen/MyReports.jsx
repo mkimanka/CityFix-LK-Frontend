@@ -1,5 +1,7 @@
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
+import { fetchTicketById } from '../../api/tickets.js'
+import { assetUrl } from '../../api/client.js'
 
 const MY_REPORTS_DATA = [
   {
@@ -204,6 +206,57 @@ export default function MyReports() {
   const [activeTab, setActiveTab] = useState('all') // 'all' | 'pending' | 'in-progress' | 'resolved'
   const [sortBy, setSortBy] = useState('newest')
   const [selectedReport, setSelectedReport] = useState(null)
+  const [detailLoading, setDetailLoading] = useState(false)
+
+  useEffect(() => {
+    const targetId = selectedReport?.numericId ?? selectedReport?.id
+    if (!targetId) return
+    let cancelled = false
+    setDetailLoading(true)
+    fetchTicketById(targetId)
+      .then((data) => {
+        if (cancelled) return
+        const mappedTimeline = (Array.isArray(data.timeline) ? data.timeline : []).map((ev) => ({
+          step: ev.title,
+          time: ev.created_at
+            ? new Date(ev.created_at).toLocaleString('en-LK', {
+                day: 'numeric',
+                month: 'short',
+                hour: 'numeric',
+                minute: '2-digit',
+              })
+            : '',
+          done: true,
+          note: [ev.note, ev.actor ? `by ${ev.actor}` : ''].filter(Boolean).join(' — '),
+        }))
+        setSelectedReport((prev) =>
+          prev
+            ? {
+                ...prev,
+                title: data.title || prev.title,
+                status: data.status || prev.status,
+                severity: data.priority || prev.severity,
+                upvotes: data.upvotes ?? prev.upvotes,
+                office: data.office || data.department_id || prev.office,
+                location: data.address || prev.location,
+                description: data.description || prev.description,
+                photoUrl: assetUrl(data.photo || data.photos?.[0]?.url),
+                photos: (data.photos || []).map((p) => ({ ...p, url: assetUrl(p.url) })),
+                proofs: (data.proofs || []).map((p) => ({ ...p, photo_url: assetUrl(p.photo_url) })),
+                comments: data.comments || [],
+                timeline: mappedTimeline.length > 0 ? mappedTimeline : prev.timeline,
+              }
+            : prev
+        )
+      })
+      .catch(() => {
+        // Keep fallback report data when offline or mock ID
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [selectedReport?.id])
 
   const counts = useMemo(() => {
     return {
@@ -380,11 +433,22 @@ export default function MyReports() {
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
-                <div className="w-14 h-14 rounded-xl bg-[#cbd5e1]/85 shrink-0 flex items-center justify-center text-xs font-medium text-slate-700">
-                  {t.photo}
-                </div>
+                {selectedReport.photoUrl ? (
+                  <img
+                    src={selectedReport.photoUrl}
+                    alt={selectedReport.title}
+                    className="w-14 h-14 rounded-xl object-cover shrink-0 bg-slate-200"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-xl bg-[#cbd5e1]/85 shrink-0 flex items-center justify-center text-xs font-medium text-slate-700">
+                    {t.photo}
+                  </div>
+                )}
                 <div>
-                  <div className="text-xs font-semibold text-slate-400">{selectedReport.id}</div>
+                  <div className="text-xs font-semibold text-slate-400">
+                    {selectedReport.id}
+                    {detailLoading && <span className="ml-2 text-[#0f766e]">Syncing...</span>}
+                  </div>
                   <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
                     {selectedReport.title}
                   </h3>

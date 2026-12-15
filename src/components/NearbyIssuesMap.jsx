@@ -2,33 +2,36 @@ import { Fragment, useEffect, useState } from 'react'
 import { MapContainer, TileLayer, Circle, CircleMarker, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 
-const USER_COORDS = [6.8895, 79.908]
+const DEFAULT_USER_COORDS = [6.8895, 79.908]
 
 const SEVERITY_META = {
   Critical: { color: '#dc2626', halo: 'rgba(220, 38, 38, 0.24)' },
+  High: { color: '#ea580c', halo: 'rgba(234, 88, 12, 0.24)' },
   Medium: { color: '#d97706', halo: 'rgba(217, 119, 6, 0.24)' },
   Low: { color: '#16a34a', halo: 'rgba(22, 163, 74, 0.24)' },
 }
 
-function RadiusZoomController({ radiusM }) {
+function RadiusZoomController({ center, radiusM }) {
   const map = useMap()
 
   useEffect(() => {
-    const zoom = radiusM <= 500 ? 16 : radiusM <= 1000 ? 15 : 14
-    map.setView(USER_COORDS, zoom, { animate: true })
-  }, [map, radiusM])
+    const zoom =
+      radiusM <= 500 ? 16 : radiusM <= 1000 ? 15 : radiusM <= 2000 ? 14 : radiusM <= 5000 ? 13 : 12
+    map.setView(center, zoom, { animate: true })
+  }, [map, center[0], center[1], radiusM])
 
   return null
 }
 
 export default function NearbyIssuesMap({
   issues,
+  center = DEFAULT_USER_COORDS,
   selectedIssueId,
   hoveredIssueId,
   onSelectIssue,
   onHoverIssue,
   youAreHereLabel = 'You are here',
-  radiusM = 1000,
+  radiusM = 2000,
 }) {
   const [localHovered, setLocalHovered] = useState(null)
   const activeHover = issues.find((i) => i.id === (hoveredIssueId || localHovered))
@@ -36,14 +39,14 @@ export default function NearbyIssuesMap({
   return (
     <div className="relative isolate z-0 w-full h-[320px] sm:h-[370px] lg:h-[400px] rounded-xl overflow-hidden border border-slate-200/80 bg-slate-100 select-none">
       <MapContainer
-        center={USER_COORDS}
-        zoom={15}
-        minZoom={12}
+        center={center}
+        zoom={14}
+        minZoom={11}
         maxZoom={18}
         scrollWheelZoom={false}
         style={{ height: '100%', width: '100%' }}
       >
-        <RadiusZoomController radiusM={radiusM} />
+        <RadiusZoomController center={center} radiusM={radiusM} />
 
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -52,7 +55,7 @@ export default function NearbyIssuesMap({
 
         {/* Search Radius Ring */}
         <Circle
-          center={USER_COORDS}
+          center={center}
           radius={radiusM}
           pathOptions={{
             color: '#2563eb',
@@ -66,7 +69,7 @@ export default function NearbyIssuesMap({
 
         {/* User Location Halo + Pin */}
         <CircleMarker
-          center={USER_COORDS}
+          center={center}
           radius={18}
           pathOptions={{
             stroke: false,
@@ -76,7 +79,7 @@ export default function NearbyIssuesMap({
           }}
         />
         <CircleMarker
-          center={USER_COORDS}
+          center={center}
           radius={7}
           pathOptions={{
             color: '#ffffff',
@@ -101,8 +104,8 @@ export default function NearbyIssuesMap({
           const isActive =
             selectedIssueId === issue.id || (hoveredIssueId || localHovered) === issue.id
           const meta = SEVERITY_META[issue.severity] || SEVERITY_META.Low
-          const lat = issue.lat ?? USER_COORDS[0]
-          const lng = issue.lng ?? USER_COORDS[1]
+          const lat = issue.lat ?? center[0]
+          const lng = issue.lng ?? center[1]
 
           return (
             <Fragment key={issue.id}>

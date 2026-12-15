@@ -3,6 +3,25 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
+import { useAuth } from '../../context/AuthContext.jsx'
+import { createTicket, fetchNearbyTickets } from '../../api/tickets.js'
+
+async function dataUrlToFile(dataUrl, filename = 'capture.jpg') {
+  const res = await fetch(dataUrl)
+  const blob = await res.blob()
+  return new File([blob], filename, { type: blob.type || 'image/jpeg' })
+}
+
+const API_CATEGORY_MAP = {
+  pothole: 'Pothole',
+  'road-damage': 'Pothole',
+  'water-leak': 'Water leak',
+  'garbage-dump': 'Garbage',
+  'drain-blockage': 'Garbage',
+  'broken-streetlight': 'Streetlight',
+  'fallen-tree': 'Garbage',
+  other: 'Garbage',
+}
 
 function formatNominatimAddress(data, lat, lng) {
   const addr = data?.address || {}
@@ -231,6 +250,7 @@ const REPORT_I18N = {
 }
 
 export default function ReportIssue() {
+  const { user } = useAuth()
   const outletCtx = useOutletContext() || {}
   const lang = outletCtx.lang || 'en'
   const t = REPORT_I18N[lang] || REPORT_I18N.en
@@ -240,7 +260,10 @@ export default function ReportIssue() {
 
   const [selectedCatId, setSelectedCatId] = useState('pothole')
   const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState(null)
+  const [photoFile, setPhotoFile] = useState(null)
   const [description, setDescription] = useState('')
+  const [submitError, setSubmitError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   // GPS pin coordinates on Leaflet map (default: Pannipitiya Rd, Kotte)
   const [adjustingPin, setAdjustingPin] = useState(false)
@@ -252,15 +275,35 @@ export default function ReportIssue() {
   const [panTrigger, setPanTrigger] = useState(0)
   const geocodeAbortRef = useRef(null)
 
-  // Duplicate banner state
+  // Duplicate banner state (live from GET /api/tickets/nearby within 100 m)
+  const [nearbyMatch, setNearbyMatch] = useState(null)
   const [duplicateAction, setDuplicateAction] = useState(null) // null | 'upvoted' | 'new'
-  const [existingUpvotes, setExistingUpvotes] = useState(12)
+  const [existingUpvotes, setExistingUpvotes] = useState(0)
 
   // Live camera capture modal state
   const [cameraOpen, setCameraOpen] = useState(false)
 
   // Submission confirmation modal
   const [submittedTicket, setSubmittedTicket] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const apiCategory = API_CATEGORY_MAP[selectedCatId] || 'Pothole'
+    fetchNearbyTickets({ lat: gpsCoords.lat, lng: gpsCoords.lng, radius: 100 })
+      .then((rows) => {
+        if (cancelled) return
+        const match = Array.isArray(rows)
+          ? rows.find((r) => r.category === apiCategory) || null
+          : null
+        setNearbyMatch(match)
+        setExistingUpvotes(match?.upvotes ?? 0)
+        setDuplicateAction(null)
+      })
+      .catch(() => {
+        if (!cancelled) setNearbyMatch(null)
+      })
+    return () => { cancelled = true }
+  }, [gpsCoords.lat, gpsCoords.lng, selectedCatId])
 
   useEffect(() => {
     return () => {
@@ -276,6 +319,26 @@ export default function ReportIssue() {
     if (!file) return
     const url = URL.createObjectURL(file)
     setUploadedPhotoUrl(url)
+    setPhotoFile(file)
+    setSubmitError('')
+  }
+
+  const handleCameraCapture = async (dataUrl) => {
+    setUploadedPhotoUrl(dataUrl)
+    setSubmitError('')
+    try {
+      const file = await dataUrlToFile(dataUrl, `cityfix-${Date.now()}.jpg`)
+      setPhotoFile(file)
+    } catch {
+      setSubmitError('Failed to process captured photo. Please try uploading from device.')
+    }
+  }
+
+  const handleResetPhoto = () => {
+    setUploadedPhotoUrl(null)
+    setPhotoFile(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+    if (cameraInputRef.current) cameraInputRef.current.value = ''
   }
 
   const reverseGeocode = async (lat, lng) => {
@@ -334,17 +397,52 @@ export default function ReportIssue() {
     }
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
-    const randomNum = Math.floor(4000 + Math.random() * 5000)
-    setSubmittedTicket({
-      id: `CF-2026-${randomNum}`,
-      category: activeCategory.label,
-      office: activeCategory.office,
-      severity: activeCategory.severityLabel,
-      location: locationAddress,
-      coords: `${gpsCoords.lat.toFixed(4)} N, ${gpsCoords.lng.toFixed(4)} E`,
-    })
+    setSubmitError('')
+
+    if (!photoFile) {
+      setSubmitError('Please take or upload a photo of the issue before submitting.')
+      return
+    }
+
+    const apiCategory = API_CATEGORY_MAP[selectedCatId] || 'Pothole'
+    const shortLoc = locationAddress.split(',')[0]?.trim()
+    const generatedTitle = shortLoc
+      ? `${activeCategory.label} at ${shortLoc}`
+      : `${activeCategory.label} reported`
+
+    setSubmitting(true)
+    try {
+      const res = await createTicket({
+        photo: photoFile,
+        lat: gpsCoords.lat,
+        lng: gpsCoords.lng,
+        category: apiCategory,
+        title: generatedTitle,
+        description: description.trim() || undefined,
+        address: locationAddress,
+        ward: user?.ward || undefined,
+      })
+      const ticket = res.ticket
+      setSubmittedTicket({
+        duplicate: Boolean(res.duplicate),
+        id: ticket.code || `#${ticket.id}`,
+        category: ticket.category || activeCategory.label,
+        office: ticket.office || ticket.department_id || activeCategory.office,
+        priority: ticket.priority,
+        status: ticket.status,
+        upvotes: ticket.upvotes,
+        location: ticket.address || locationAddress,
+        coords: `${Number(ticket.lat ?? gpsCoords.lat).toFixed(4)} N, ${Number(ticket.lng ?? gpsCoords.lng).toFixed(4)} E`,
+      })
+      handleResetPhoto()
+      setDescription('')
+    } catch (err) {
+      setSubmitError(err.message || 'Failed to submit report. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -416,7 +514,7 @@ export default function ReportIssue() {
                 {uploadedPhotoUrl && (
                   <button
                     type="button"
-                    onClick={() => setUploadedPhotoUrl(null)}
+                    onClick={handleResetPhoto}
                     className="absolute top-2 right-2 z-20 bg-slate-900/70 hover:bg-slate-900 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg transition-colors"
                   >
                     Reset
@@ -645,8 +743,8 @@ export default function ReportIssue() {
             </div>
           </section>
 
-          {/* Similar Issue Alert Banner */}
-          {duplicateAction !== 'new' && (
+          {/* Similar Issue Alert Banner (live from GET /api/tickets/nearby) */}
+          {nearbyMatch && duplicateAction !== 'new' && (
             <section className="bg-[#fef3c7]/80 border border-[#f59e0b]/60 rounded-2xl p-4 sm:p-5">
               <div className="flex items-start gap-2.5">
                 {/* Warning Triangle Icon */}
@@ -669,11 +767,10 @@ export default function ReportIssue() {
 
                 <div className="flex-1 min-w-0">
                   <h3 className="text-sm font-bold text-[#78350f]">
-                    Similar issue reported 15 m away
+                    {`Similar issue reported ${nearbyMatch.distance_m} m away`}
                   </h3>
                   <p className="text-xs text-[#92400e] mt-1 leading-relaxed">
-                    Pothole on Pannipitiya Rd, {existingUpvotes} upvotes, status Assigned.
-                    Upvoting helps the crew prioritise it.
+                    {`${nearbyMatch.title} (${nearbyMatch.code}), ${existingUpvotes} upvotes, status ${nearbyMatch.status}. Upvoting helps the crew prioritise it.`}
                   </p>
                 </div>
               </div>
@@ -711,12 +808,22 @@ export default function ReportIssue() {
             </section>
           )}
 
+          {submitError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-red-700"
+            >
+              {submitError}
+            </div>
+          )}
+
           {/* Primary Submit Report CTA */}
           <button
             type="submit"
-            className="w-full h-12 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-sm sm:text-[15px] shadow-xs transition-colors"
+            disabled={submitting}
+            className="w-full h-12 rounded-xl bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm sm:text-[15px] shadow-xs transition-colors"
           >
-            {t.submitReport}
+            {submitting ? 'Submitting report...' : t.submitReport}
           </button>
         </div>
       </div>
@@ -725,7 +832,7 @@ export default function ReportIssue() {
       <CameraCaptureModal
         open={cameraOpen}
         title="Take issue photo"
-        onCapture={(dataUrl) => setUploadedPhotoUrl(dataUrl)}
+        onCapture={handleCameraCapture}
         onClose={() => setCameraOpen(false)}
         onFallbackFile={() => cameraInputRef.current?.click()}
       />
@@ -740,14 +847,18 @@ export default function ReportIssue() {
             className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mb-3.5">
+            <div className={`w-12 h-12 rounded-full flex items-center justify-center mb-3.5 ${submittedTicket.duplicate ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M20 6 9 17l-5-5" />
               </svg>
             </div>
-            <h3 className="text-xl font-bold text-slate-900">Report submitted!</h3>
+            <h3 className="text-xl font-bold text-slate-900">
+              {submittedTicket.duplicate ? 'Merged with existing report!' : 'Report submitted!'}
+            </h3>
             <p className="text-sm text-slate-500 mt-1">
-              We have routed your report to the responsible authority and will notify you when a crew is dispatched.
+              {submittedTicket.duplicate
+                ? 'An open report for this issue already exists within 20 m. Your report was merged as an upvote to raise its priority.'
+                : 'We have routed your report to the responsible authority and will notify you when a crew is dispatched.'}
             </p>
 
             <div className="bg-slate-50 border border-slate-100 rounded-xl p-3.5 my-4 space-y-1.5 text-xs">
@@ -763,6 +874,20 @@ export default function ReportIssue() {
                 <span className="text-slate-500 font-medium">Sent to</span>
                 <span className="font-semibold text-[#0f766e]">{submittedTicket.office}</span>
               </div>
+              {submittedTicket.priority && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500 font-medium">Priority / Status</span>
+                  <span className="font-semibold text-slate-800">
+                    {`${submittedTicket.priority} · ${submittedTicket.status}`}
+                  </span>
+                </div>
+              )}
+              {submittedTicket.duplicate && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500 font-medium">Upvotes</span>
+                  <span className="font-semibold text-amber-700">{submittedTicket.upvotes}</span>
+                </div>
+              )}
               <div className="flex justify-between gap-4">
                 <span className="text-slate-500 font-medium shrink-0">Location</span>
                 <span className="font-semibold text-slate-800 text-right">{submittedTicket.location}</span>
