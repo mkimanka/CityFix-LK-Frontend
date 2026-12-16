@@ -4,9 +4,41 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENT_TASKS, ENGINEER_PROFILES } from '../../data/engineerTasks.js'
 import { getSyncedEngineerStatus, setSyncedEngineerStatus } from '../../data/crewsData.js'
 import NavigateModal from '../../components/NavigateModal.jsx'
+import { fetchTickets } from '../../api/tickets.js'
+import { assetUrl } from '../../api/client.js'
+
+function formatSlaLeft(minutesLeft, breached) {
+  if (breached || minutesLeft <= 0) return 'Breached'
+  if (minutesLeft < 60) return `${minutesLeft}m left`
+  const hrs = Math.floor(minutesLeft / 60)
+  const mins = minutesLeft % 60
+  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`
+}
+
+function mapEngineerTask(row) {
+  const lat = Number(row.lat ?? 6.8905)
+  const lng = Number(row.lng ?? 79.9183)
+  return {
+    id: row.code || `CF-${1000 + Number(row.id)}`,
+    numericId: row.id,
+    dept: row.department_id,
+    title: row.title,
+    category: row.category || 'Issue',
+    severity: row.priority || 'Medium',
+    status: row.status,
+    distance: row.address || row.ward || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+    shortAddress: row.address || row.ward || 'Assigned location',
+    coords: { lat, lng },
+    photoUrl: assetUrl(row.photo),
+    slaAtRisk: Boolean(row.sla_breached) || (row.sla_minutes_left ?? 999) <= 240,
+    slaRemaining: formatSlaLeft(row.sla_minutes_left ?? 0, row.sla_breached),
+    resolvedAt: row.resolved_at,
+  }
+}
 
 const SEVERITY_STYLE = {
   Critical: 'bg-red-100 text-red-700',
+  High: 'bg-orange-100 text-orange-800',
   Medium: 'bg-amber-100 text-amber-800',
   Low: 'bg-emerald-100 text-emerald-700',
 }
@@ -14,6 +46,8 @@ const SEVERITY_STYLE = {
 const STATUS_STYLE = {
   Assigned: 'bg-blue-100 text-blue-700',
   'In progress': 'bg-amber-100 text-amber-800',
+  'Awaiting verification': 'bg-purple-100 text-purple-700',
+  Resolved: 'bg-emerald-100 text-emerald-700',
   Completed: 'bg-emerald-100 text-emerald-700',
 }
 
@@ -24,10 +58,10 @@ export default function MyTasks() {
   const engineerName =
     user?.name && user.name.toLowerCase() !== 'engineer' ? user.name : profile.name
 
-  const [tasks, setTasks] = useState(
-    () => DEPARTMENT_TASKS[deptId] || DEPARTMENT_TASKS.RDA
-  )
-  const [completedToday, setCompletedToday] = useState(2)
+  const [tasks, setTasks] = useState([])
+  const [loadingTasks, setLoadingTasks] = useState(true)
+  const [isLive, setIsLive] = useState(false)
+  const [completedToday, setCompletedToday] = useState(0)
   const [proofTask, setProofTask] = useState(null)
   const [proofPhotoUrl, setProofPhotoUrl] = useState(null)
   const [proofNotes, setProofNotes] = useState('')
@@ -38,11 +72,32 @@ export default function MyTasks() {
   )
   const proofInputRef = useRef(null)
 
-  // Reset tasks if logged-in department changes
+  // Fetch assigned tasks from GET /api/tickets (fallback to mock if offline)
   useEffect(() => {
-    setTasks(DEPARTMENT_TASKS[deptId] || DEPARTMENT_TASKS.RDA)
-    setCompletedToday(2)
+    let cancelled = false
+    setLoadingTasks(true)
     setDutyStatus(getSyncedEngineerStatus(deptId) || 'Available')
+    fetchTickets()
+      .then((rows) => {
+        if (cancelled) return
+        const mapped = (Array.isArray(rows) ? rows : []).map(mapEngineerTask)
+        setTasks(mapped)
+        const doneCount = mapped.filter(
+          (t) => t.status === 'Resolved' || t.status === 'Awaiting verification'
+        ).length
+        setCompletedToday(doneCount)
+        setIsLive(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setTasks(DEPARTMENT_TASKS[deptId] || DEPARTMENT_TASKS.RDA)
+        setCompletedToday(2)
+        setIsLive(false)
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingTasks(false)
+      })
+    return () => { cancelled = true }
   }, [deptId])
 
   const showToast = (msg) => {
@@ -50,7 +105,9 @@ export default function MyTasks() {
     setTimeout(() => setToastMsg(null), 2800)
   }
 
-  const activeTasks = tasks.filter((t) => t.status !== 'Completed')
+  const activeTasks = tasks.filter(
+    (t) => !['Completed', 'Resolved', 'Awaiting verification', 'Rejected'].includes(t.status)
+  )
   const assignedCount = activeTasks.filter((t) => t.status === 'Assigned').length
   const inProgressCount = activeTasks.filter((t) => t.status === 'In progress').length
   const slaRiskCount = activeTasks.filter((t) => t.slaAtRisk).length
@@ -106,9 +163,17 @@ export default function MyTasks() {
       {/* Page Title & Subtitle */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
         <div>
-          <h1 className="text-2xl sm:text-[32px] font-bold tracking-tight text-slate-900 leading-tight">
-            My tasks
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-[32px] font-bold tracking-tight text-slate-900 leading-tight">
+              My tasks
+            </h1>
+            {isLive && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             {engineerName} · {profile.crew} · sorted by priority and SLA deadline.
           </p>
@@ -192,7 +257,11 @@ export default function MyTasks() {
       </div>
 
       {/* Task Cards Stack */}
-      {activeTasks.length === 0 ? (
+      {loadingTasks ? (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center text-sm text-slate-500">
+          Loading assigned tasks...
+        </div>
+      ) : activeTasks.length === 0 ? (
         <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center text-sm text-slate-500">
           All assigned tasks have been completed. Great work!
         </div>
@@ -209,14 +278,22 @@ export default function MyTasks() {
                     : 'border-slate-200/80 hover:border-slate-300'
                 }`}
               >
-                {/* Left: Photo Placeholder + Task Metadata */}
+                {/* Left: Photo + Task Metadata */}
                 <Link
                   to={`/engineer/tasks/${task.id}`}
                   className="flex items-center gap-4 min-w-0 flex-1 group"
                 >
-                  <div className="w-16 h-16 rounded-xl bg-[#cbd5e1]/85 shrink-0 flex items-center justify-center text-xs font-medium text-slate-700">
-                    Photo
-                  </div>
+                  {task.photoUrl ? (
+                    <img
+                      src={task.photoUrl}
+                      alt={task.title}
+                      className="w-16 h-16 rounded-xl object-cover shrink-0 bg-slate-200"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-xl bg-[#cbd5e1]/85 shrink-0 flex items-center justify-center text-xs font-medium text-slate-700">
+                      Photo
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 group-hover:text-[#0f766e] transition-colors leading-snug">
                       {task.title}
