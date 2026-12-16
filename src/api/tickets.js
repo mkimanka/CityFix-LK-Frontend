@@ -1,5 +1,14 @@
 import { api } from './client.js'
 
+export function fetchTickets({ status, category, tab } = {}) {
+  const qs = new URLSearchParams()
+  if (status) qs.set('status', status)
+  if (category) qs.set('category', category)
+  if (tab) qs.set('tab', tab)
+  const query = qs.toString()
+  return api.get(`/tickets${query ? `?${query}` : ''}`)
+}
+
 export function fetchNearbyTickets({ lat, lng, radius = 2000 }) {
   const qs = new URLSearchParams({
     lat: String(lat),
@@ -11,6 +20,10 @@ export function fetchNearbyTickets({ lat, lng, radius = 2000 }) {
 
 export function fetchTicketById(id) {
   return api.get(`/tickets/${encodeURIComponent(String(id))}`)
+}
+
+export function upvoteTicket(id) {
+  return api.post(`/tickets/${encodeURIComponent(String(id))}/upvote`)
 }
 
 export function createTicket({ photo, lat, lng, category, title, description, address, ward }) {

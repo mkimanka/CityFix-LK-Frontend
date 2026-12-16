@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import NearbyIssuesMap from '../../components/NearbyIssuesMap.jsx'
-import { fetchNearbyTickets, fetchTicketById } from '../../api/tickets.js'
+import { fetchNearbyTickets, fetchTicketById, upvoteTicket } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
 import {
   CITIZEN_CATEGORIES,
@@ -104,6 +104,8 @@ export default function CitizenHome() {
   const [hoveredIssueId, setHoveredIssueId] = useState(null)
   const [selectedIssue, setSelectedIssue] = useState(null)
   const [selectedDetail, setSelectedDetail] = useState(null)
+  const [upvotingId, setUpvotingId] = useState(null)
+  const [upvoteError, setUpvoteError] = useState('')
 
   useEffect(() => {
     if (!selectedIssue || !usingLiveData) {
@@ -194,7 +196,31 @@ export default function CitizenHome() {
     return featured.length > 0 ? featured : filteredIssues.slice(0, 4)
   }, [filteredIssues, showAll, selectedCategory])
 
-  const toggleUpvote = (issueId) => {
+  const toggleUpvote = async (issueId) => {
+    setUpvoteError('')
+    if (usingLiveData) {
+      if (upvotedIds.has(issueId) || upvotingId === issueId) return
+      setUpvotingId(issueId)
+      try {
+        const res = await upvoteTicket(issueId)
+        const nextUpvotes = res.upvotes
+        setUpvotedIds((prev) => new Set(prev).add(issueId))
+        setIssues((prev) =>
+          prev.map((item) =>
+            item.id === issueId ? { ...item, upvotes: nextUpvotes } : item
+          )
+        )
+        setSelectedIssue((prev) =>
+          prev && prev.id === issueId ? { ...prev, upvotes: nextUpvotes } : prev
+        )
+      } catch (err) {
+        setUpvoteError(err.message || 'Could not upvote right now.')
+      } finally {
+        setUpvotingId(null)
+      }
+      return
+    }
+
     const already = upvotedIds.has(issueId)
     setUpvotedIds((prev) => {
       const next = new Set(prev)
@@ -558,11 +584,18 @@ export default function CitizenHome() {
               </div>
             )}
 
+            {upvoteError && (
+              <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                {upvoteError}
+              </div>
+            )}
+
             <div className="flex items-center gap-2.5 mt-5">
               <button
                 type="button"
+                disabled={upvotingId === selectedIssue.id || (usingLiveData && upvotedIds.has(selectedIssue.id))}
                 onClick={() => toggleUpvote(selectedIssue.id)}
-                className={`flex-1 py-2.5 px-4 rounded-xl font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors ${
+                className={`flex-1 py-2.5 px-4 rounded-xl font-semibold text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-75 ${
                   upvotedIds.has(selectedIssue.id)
                     ? 'bg-[#ccfbf1] text-[#115e59] border border-[#0f766e]/30'
                     : 'bg-[#0f766e] hover:bg-[#115e59] text-white shadow-2xs'
@@ -572,7 +605,12 @@ export default function CitizenHome() {
                   <path d="m18 15-6-6-6 6" />
                 </svg>
                 <span>
-                  {upvotedIds.has(selectedIssue.id) ? 'Upvoted' : 'Upvote issue'} ({selectedIssue.upvotes})
+                  {upvotingId === selectedIssue.id
+                    ? 'Upvoting...'
+                    : upvotedIds.has(selectedIssue.id)
+                      ? 'Upvoted'
+                      : 'Upvote issue'}{' '}
+                  ({selectedIssue.upvotes})
                 </span>
               </button>
               <button

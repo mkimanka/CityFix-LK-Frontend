@@ -4,7 +4,7 @@ import { MapContainer, TileLayer, CircleMarker, useMap, useMapEvents } from 'rea
 import 'leaflet/dist/leaflet.css'
 import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { createTicket, fetchNearbyTickets } from '../../api/tickets.js'
+import { createTicket, fetchNearbyTickets, upvoteTicket } from '../../api/tickets.js'
 
 async function dataUrlToFile(dataUrl, filename = 'capture.jpg') {
   const res = await fetch(dataUrl)
@@ -279,6 +279,7 @@ export default function ReportIssue() {
   const [nearbyMatch, setNearbyMatch] = useState(null)
   const [duplicateAction, setDuplicateAction] = useState(null) // null | 'upvoted' | 'new'
   const [existingUpvotes, setExistingUpvotes] = useState(0)
+  const [upvotingExisting, setUpvotingExisting] = useState(false)
 
   // Live camera capture modal state
   const [cameraOpen, setCameraOpen] = useState(false)
@@ -390,10 +391,18 @@ export default function ReportIssue() {
     )
   }
 
-  const handleUpvoteExisting = () => {
-    if (duplicateAction !== 'upvoted') {
-      setExistingUpvotes((n) => n + 1)
+  const handleUpvoteExisting = async () => {
+    if (!nearbyMatch || duplicateAction === 'upvoted' || upvotingExisting) return
+    setSubmitError('')
+    setUpvotingExisting(true)
+    try {
+      const res = await upvoteTicket(nearbyMatch.id)
+      setExistingUpvotes(res.upvotes)
       setDuplicateAction('upvoted')
+    } catch (err) {
+      setSubmitError(err.message || 'Failed to upvote existing report.')
+    } finally {
+      setUpvotingExisting(false)
     }
   }
 
@@ -791,10 +800,11 @@ export default function ReportIssue() {
                 <div className="flex flex-wrap items-center gap-2.5 mt-3.5">
                   <button
                     type="button"
+                    disabled={upvotingExisting}
                     onClick={handleUpvoteExisting}
-                    className="px-4 py-2.5 rounded-xl bg-[#92400e] hover:bg-[#78350f] text-white font-semibold text-xs sm:text-[13px] shadow-2xs transition-colors"
+                    className="px-4 py-2.5 rounded-xl bg-[#92400e] hover:bg-[#78350f] disabled:opacity-60 text-white font-semibold text-xs sm:text-[13px] shadow-2xs transition-colors"
                   >
-                    {t.upvoteExisting}
+                    {upvotingExisting ? 'Upvoting...' : t.upvoteExisting}
                   </button>
                   <button
                     type="button"

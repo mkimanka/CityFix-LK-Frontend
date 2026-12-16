@@ -1,7 +1,53 @@
 import { useEffect, useState, useMemo } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
-import { fetchTicketById } from '../../api/tickets.js'
+import { fetchTicketById, fetchTickets } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
+
+function formatShortDate(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleDateString('en-LK', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}
+
+function mapCitizenTicket(row) {
+  const status = row.status || 'Pending'
+  const tabGroup =
+    status === 'Pending'
+      ? 'pending'
+      : status === 'Resolved' || status === 'Rejected'
+        ? 'resolved'
+        : 'in-progress'
+  return {
+    id: row.code || `CF-${1000 + Number(row.id)}`,
+    numericId: row.id,
+    title: row.title,
+    category: row.category || 'Issue',
+    office: row.office || row.department_id || 'Assigned authority',
+    date: formatShortDate(row.created_at),
+    timestamp: row.created_at ? new Date(row.created_at).getTime() : 0,
+    upvotes: row.upvotes ?? 0,
+    severity: row.priority || 'Medium',
+    status,
+    tabGroup,
+    location:
+      row.address ||
+      row.ward ||
+      `${Number(row.lat).toFixed(4)} N, ${Number(row.lng).toFixed(4)} E`,
+    description: row.description || `${row.category} reported.`,
+    photoUrl: assetUrl(row.photo),
+    timeline: [
+      {
+        step: status,
+        time: formatShortDate(row.created_at),
+        done: true,
+        note: `Routed to ${row.office || row.department_id}`,
+      },
+    ],
+  }
+}
 
 const MY_REPORTS_DATA = [
   {
@@ -134,6 +180,7 @@ const MY_REPORTS_DATA = [
 
 const SEVERITY_STYLE = {
   Critical: 'bg-red-100 text-red-700',
+  High: 'bg-orange-100 text-orange-800',
   Medium: 'bg-amber-100 text-amber-800',
   Low: 'bg-emerald-100 text-emerald-700',
 }
@@ -141,11 +188,13 @@ const SEVERITY_STYLE = {
 const STATUS_STYLE = {
   Assigned: 'bg-blue-100 text-blue-700',
   'In progress': 'bg-amber-100 text-amber-800',
+  'Awaiting verification': 'bg-purple-100 text-purple-700',
   Pending: 'bg-slate-200/80 text-slate-700',
   Resolved: 'bg-emerald-100 text-emerald-700',
+  Rejected: 'bg-rose-100 text-rose-700',
 }
 
-const SEVERITY_WEIGHT = { Critical: 3, Medium: 2, Low: 1 }
+const SEVERITY_WEIGHT = { Critical: 4, High: 3, Medium: 2, Low: 1 }
 
 const REPORTS_I18N = {
   en: {
@@ -203,10 +252,33 @@ export default function MyReports() {
   const lang = outletCtx.lang || 'en'
   const t = REPORTS_I18N[lang] || REPORTS_I18N.en
 
+  const [reports, setReports] = useState([])
+  const [loadingReports, setLoadingReports] = useState(true)
+  const [isLive, setIsLive] = useState(false)
   const [activeTab, setActiveTab] = useState('all') // 'all' | 'pending' | 'in-progress' | 'resolved'
   const [sortBy, setSortBy] = useState('newest')
   const [selectedReport, setSelectedReport] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoadingReports(true)
+    fetchTickets()
+      .then((rows) => {
+        if (cancelled) return
+        setReports(Array.isArray(rows) ? rows.map(mapCitizenTicket) : [])
+        setIsLive(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setReports(MY_REPORTS_DATA)
+        setIsLive(false)
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingReports(false)
+      })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     const targetId = selectedReport?.numericId ?? selectedReport?.id
@@ -260,12 +332,12 @@ export default function MyReports() {
 
   const counts = useMemo(() => {
     return {
-      all: MY_REPORTS_DATA.length,
-      pending: MY_REPORTS_DATA.filter((r) => r.tabGroup === 'pending').length,
-      'in-progress': MY_REPORTS_DATA.filter((r) => r.tabGroup === 'in-progress').length,
-      resolved: MY_REPORTS_DATA.filter((r) => r.tabGroup === 'resolved').length,
+      all: reports.length,
+      pending: reports.filter((r) => r.tabGroup === 'pending').length,
+      'in-progress': reports.filter((r) => r.tabGroup === 'in-progress').length,
+      resolved: reports.filter((r) => r.tabGroup === 'resolved').length,
     }
-  }, [])
+  }, [reports])
 
   const tabs = [
     { id: 'all', label: `${t.all} (${counts.all})` },
@@ -275,7 +347,7 @@ export default function MyReports() {
   ]
 
   const filteredReports = useMemo(() => {
-    return MY_REPORTS_DATA.filter((r) => {
+    return reports.filter((r) => {
       if (activeTab === 'all') return true
       return r.tabGroup === activeTab
     }).sort((a, b) => {
@@ -287,16 +359,24 @@ export default function MyReports() {
       }
       return b.timestamp - a.timestamp
     })
-  }, [activeTab, sortBy])
+  }, [reports, activeTab, sortBy])
 
   return (
     <div className="flex flex-col">
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
         <div>
-          <h1 className="text-2xl sm:text-[32px] font-bold tracking-tight text-slate-900 leading-tight">
-            {t.title}
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-[32px] font-bold tracking-tight text-slate-900 leading-tight">
+              {t.title}
+            </h1>
+            {isLive && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">{t.subtitle}</p>
         </div>
 
@@ -359,9 +439,15 @@ export default function MyReports() {
 
       {/* Reports List Card */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden divide-y divide-slate-100">
-        {filteredReports.length === 0 ? (
+        {loadingReports ? (
           <div className="p-10 text-center text-sm text-slate-500">
-            No reports match this status filter.
+            Loading your reports...
+          </div>
+        ) : filteredReports.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-500">
+            {reports.length === 0
+              ? 'You have not reported any issues yet.'
+              : 'No reports match this status filter.'}
           </div>
         ) : (
           filteredReports.map((report) => (
@@ -372,9 +458,17 @@ export default function MyReports() {
             >
               {/* Left: Photo Thumbnail + Title & Subline */}
               <div className="flex items-center gap-4 min-w-0 flex-1">
-                <div className="w-14 h-14 rounded-xl bg-[#cbd5e1]/85 shrink-0 flex items-center justify-center text-xs font-medium text-slate-700">
-                  {t.photo}
-                </div>
+                {report.photoUrl ? (
+                  <img
+                    src={report.photoUrl}
+                    alt={report.title}
+                    className="w-14 h-14 rounded-xl object-cover shrink-0 bg-slate-200"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-xl bg-[#cbd5e1]/85 shrink-0 flex items-center justify-center text-xs font-medium text-slate-700">
+                    {t.photo}
+                  </div>
+                )}
                 <div className="min-w-0">
                   <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 group-hover:text-[#0f766e] transition-colors truncate">
                     {report.title}
