@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import NearbyIssuesMap from '../../components/NearbyIssuesMap.jsx'
+import TicketComments from '../../components/TicketComments.jsx'
 import { fetchNearbyTickets, fetchTicketById, upvoteTicket } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
 import {
@@ -581,6 +582,23 @@ export default function CitizenHome() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {usingLiveData && (
+              <div className="mb-4 pt-3 border-t border-slate-100">
+                <TicketComments
+                  compact
+                  ticketId={selectedIssue.id}
+                  initialComments={selectedDetail?.comments || []}
+                  onCommentAdded={(c) =>
+                    setSelectedDetail((prev) =>
+                      prev
+                        ? { ...prev, comments: [...(prev.comments || []), c] }
+                        : { comments: [c] }
+                    )
+                  }
+                />
               </div>
             )}
 
