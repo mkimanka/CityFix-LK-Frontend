@@ -26,6 +26,10 @@ export function upvoteTicket(id) {
   return api.post(`/tickets/${encodeURIComponent(String(id))}/upvote`)
 }
 
+export function addTicketComment(id, body) {
+  return api.post(`/tickets/${encodeURIComponent(String(id))}/comments`, { body })
+}
+
 export function createTicket({ photo, lat, lng, category, title, description, address, ward }) {
   const fd = new FormData()
   fd.append('photo', photo)

@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { fetchTicketById, fetchTickets } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
+import TicketComments from '../../components/TicketComments.jsx'
 
 function formatShortDate(iso) {
   if (!iso) return ''
@@ -619,6 +620,20 @@ export default function MyReports() {
                   </li>
                 ))}
               </ol>
+            </div>
+
+            {/* Comments */}
+            <div className="mt-5 pt-4 border-t border-slate-100">
+              <TicketComments
+                compact
+                ticketId={selectedReport.numericId ?? selectedReport.id}
+                initialComments={selectedReport.comments || []}
+                onCommentAdded={(c) =>
+                  setSelectedReport((prev) =>
+                    prev ? { ...prev, comments: [...(prev.comments || []), c] } : prev
+                  )
+                }
+              />
             </div>
 
             <div className="mt-6 flex justify-end">

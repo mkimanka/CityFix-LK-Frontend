@@ -5,6 +5,7 @@ import { findOfficeTicketById } from '../../data/officeTicketsData.js'
 import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
 import { DEPARTMENTS } from '../../data/departments.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
+import TicketComments from '../../components/TicketComments.jsx'
 import { fetchTicketById } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
 
@@ -387,6 +388,17 @@ export default function TicketDetail() {
             <p className="text-xs sm:text-sm text-slate-600 font-medium mt-3">
               {ticket.fullAddress || 'Pannipitiya Rd, Sri Jayawardenepura Kotte'} · {ticket.coordsText || '6.8905 N, 79.9183 E'}
             </p>
+          </div>
+
+          {/* Card 3: Comments */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs">
+            <TicketComments
+              ticketId={ticket.numericId ?? ticket.id}
+              initialComments={ticket.comments || []}
+              onCommentAdded={(c) =>
+                setTicket((prev) => ({ ...prev, comments: [...(prev.comments || []), c] }))
+              }
+            />
           </div>
         </div>
 

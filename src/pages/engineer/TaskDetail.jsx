@@ -7,6 +7,7 @@ import { setSyncedEngineerStatus } from '../../data/crewsData.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
 import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
 import NavigateModal from '../../components/NavigateModal.jsx'
+import TicketComments from '../../components/TicketComments.jsx'
 import { fetchTicketById } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
 
@@ -59,6 +60,7 @@ function mapApiTask(row, fallbackTask) {
     afterPhotoUrl: afterPhoto,
     timeline: Array.isArray(row.timeline) ? row.timeline : [],
     proofs: Array.isArray(row.proofs) ? row.proofs : [],
+    comments: Array.isArray(row.comments) ? row.comments : [],
   }
 }
 
@@ -427,6 +429,17 @@ export default function TaskDetail() {
               </li>
             </ul>
             )}
+          </section>
+
+          {/* Card 3.5: Comments */}
+          <section className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5">
+            <TicketComments
+              ticketId={task.numericId ?? task.id}
+              initialComments={task.comments || []}
+              onCommentAdded={(c) =>
+                setTask((prev) => ({ ...prev, comments: [...(prev.comments || []), c] }))
+              }
+            />
           </section>
 
           {/* Card 4: Upload Proof of Work */}
