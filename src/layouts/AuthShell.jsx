@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import authCityBg from '../assets/auth-city-bg.svg'
+import ThemeToggle from '../components/ThemeToggle.jsx'
 
 // Split screen used by Login and Register: atmospheric civic background panel + elevated form card.
 export default function AuthShell({ headline, text, footer, bgImage = authCityBg, children }) {
@@ -79,9 +80,9 @@ export default function AuthShell({ headline, text, footer, bgImage = authCityBg
       </div>
 
       {/* Right Form Panel */}
-      <div className="flex-1 min-w-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(20,184,166,0.08),_transparent_55%),_#f8fafc] px-5 sm:px-10 py-8 sm:py-12 flex flex-col items-center justify-center">
+      <div className="auth-right-panel flex-1 min-w-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(20,184,166,0.08),_transparent_55%),_#f8fafc] px-5 sm:px-10 py-8 sm:py-12 flex flex-col items-center justify-center">
         <div className="w-full max-w-[450px]">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex items-center justify-between gap-2">
             <Link
               to="/"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#0f766e] transition-colors"
@@ -101,9 +102,12 @@ export default function AuthShell({ headline, text, footer, bgImage = authCityBg
               </svg>
               Back to public map
             </Link>
-            <span className="text-[11px] font-medium text-slate-400">
-              CityFix Portal v2.4
-            </span>
+            <div className="flex items-center gap-2.5">
+              <span className="text-[11px] font-medium text-slate-400">
+                CityFix Portal v2.4
+              </span>
+              <ThemeToggle showLabel />
+            </div>
           </div>
 
           <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xl shadow-slate-900/[0.04] p-6 sm:p-8">

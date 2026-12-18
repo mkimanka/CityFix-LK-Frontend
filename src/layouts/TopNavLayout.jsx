@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth } from '../context/AuthContext.jsx'
 import { getDept, getRole } from '../data/departments.js'
 import { Logo } from '../components/ui.jsx'
+import ThemeToggle from '../components/ThemeToggle.jsx'
 import { CITIZEN_NOTIFICATIONS, CITIZEN_I18N } from '../data/citizenData.js'
 import { ENGINEER_PROFILES } from '../data/engineerTasks.js'
 import { changeLanguage } from '../utils/translator.js'
@@ -117,6 +118,8 @@ export default function TopNavLayout({ links }) {
 
           {/* Right Controls */}
           <div className="flex items-center gap-2 sm:gap-2.5" ref={dropdownRef}>
+            <ThemeToggle />
+
             {isEngineer ? (
               /* Engineer Header Right: Department Pill + Blue Avatar */
               <>
