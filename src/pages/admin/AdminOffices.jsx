@@ -1,5 +1,10 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { SUPERADMIN_OFFICES } from '../../data/superadminData.js'
+import {
+  fetchAdminOffices,
+  updateAdminOffice,
+  fetchAdminCategories,
+} from '../../api/admin.js'
 
 const ALL_CATEGORY_OPTIONS = [
   'Pothole',
@@ -13,11 +18,148 @@ const ALL_CATEGORY_OPTIONS = [
   'Fallen tree',
 ]
 
+const DEPT_LABELS = {
+  RDA: 'RDA (Road Development Authority)',
+  NWSDB: 'NWSDB (Water & Drainage Board)',
+  CEB: 'CEB (Ceylon Electricity Board)',
+  CMC: 'CMC (Municipal Council)',
+}
+
+const DEFAULT_DEPT_CATEGORIES = {
+  RDA: ['Pothole', 'Road damage'],
+  NWSDB: ['Water leak', 'Pipe burst'],
+  CEB: ['Electrical hazard', 'Streetlight'],
+  CMC: ['Garbage', 'Drains', 'Fallen tree'],
+}
+
+function buildHierarchyFromLive(liveOffices, liveCategories = []) {
+  const catByDept = {}
+  for (const c of liveCategories) {
+    const dept = c.department_id
+    if (!dept) continue
+    if (!catByDept[dept]) catByDept[dept] = []
+    catByDept[dept].push(c.name)
+  }
+
+  const grouped = new Map()
+  for (const o of liveOffices) {
+    const dept = o.department_id || 'OTHER'
+    if (!grouped.has(dept)) grouped.set(dept, [])
+    grouped.get(dept).push(o)
+  }
+
+  const rows = []
+  for (const [dept, items] of grouped.entries()) {
+    const cats = catByDept[dept]?.length ? catByDept[dept] : DEFAULT_DEPT_CATEGORIES[dept] || ['General']
+    const activeCount = items.filter((i) => i.active).length
+    const totalOpen = items.reduce((sum, i) => sum + Number(i.open_tickets || 0), 0)
+    const deptAdmins = Number(items[0]?.admins || 0)
+
+    rows.push({
+      id: `dept-${dept}`,
+      departmentId: dept,
+      name: DEPT_LABELS[dept] || `${dept} (authority)`,
+      isParent: true,
+      isLive: true,
+      categories: cats,
+      admin: `${deptAdmins} office admin${deptAdmins === 1 ? '' : 's'}`,
+      engineers: totalOpen,
+      active: `${activeCount}/${items.length} On`,
+    })
+
+    for (const o of items) {
+      const adminsNum = Number(o.admins || 0)
+      rows.push({
+        id: o.id,
+        departmentId: dept,
+        name: o.name,
+        parent: dept,
+        isParent: false,
+        isLive: true,
+        categories: cats,
+        admin: adminsNum > 0 ? `${adminsNum} dept admin${adminsNum === 1 ? '' : 's'}` : 'Not assigned',
+        engineers: Number(o.open_tickets || 0),
+        active: o.active ? 'On' : 'Off',
+        activeBool: Boolean(o.active),
+      })
+    }
+  }
+  return rows
+}
+
 export default function AdminOffices() {
   const [offices, setOffices] = useState(SUPERADMIN_OFFICES)
+  const [isLive, setIsLive] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [togglingId, setTogglingId] = useState(null)
   const [step, setStep] = useState(1) // 1: Details, 2: Categories, 3: Admin
   const [searchFilter, setSearchFilter] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
+
+  const loadOffices = useCallback(async () => {
+    setLoading(true)
+    try {
+      const [officeRows, categoryRows] = await Promise.all([
+        fetchAdminOffices(),
+        fetchAdminCategories().catch(() => []),
+      ])
+      if (Array.isArray(officeRows) && officeRows.length > 0) {
+        setOffices(buildHierarchyFromLive(officeRows, Array.isArray(categoryRows) ? categoryRows : []))
+        setIsLive(true)
+      }
+    } catch {
+      // Keep fallback data if backend is unreachable
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadOffices()
+  }, [loadOffices])
+
+  const handleToggleOfficeActive = async (office) => {
+    if (office.isParent) return
+    const nextActive = office.active !== 'On'
+
+    if (office.isLive) {
+      setTogglingId(office.id)
+      try {
+        const updated = await updateAdminOffice(office.id, { active: nextActive })
+        setOffices((prev) => {
+          const updatedList = prev.map((row) =>
+            row.id === office.id
+              ? {
+                  ...row,
+                  active: updated.active ? 'On' : 'Off',
+                  activeBool: Boolean(updated.active),
+                }
+              : row
+          )
+          // Recompute parent active counts
+          return updatedList.map((row) => {
+            if (!row.isParent || !row.departmentId) return row
+            const children = updatedList.filter((c) => !c.isParent && c.departmentId === row.departmentId)
+            const activeCount = children.filter((c) => c.active === 'On').length
+            return { ...row, active: `${activeCount}/${children.length} On` }
+          })
+        })
+        showToast(`${office.name} is now ${updated.active ? 'active (On)' : 'inactive (Off)'}.`)
+      } catch (err) {
+        showToast(err?.message || 'Failed to update office status.')
+      } finally {
+        setTogglingId(null)
+      }
+      return
+    }
+
+    setOffices((prev) =>
+      prev.map((row) =>
+        row.id === office.id ? { ...row, active: nextActive ? 'On' : 'Off' } : row
+      )
+    )
+    showToast(`${office.name} set to ${nextActive ? 'On' : 'Off'}.`)
+  }
 
   // Step 1 Details Form State
   const [officeName, setOfficeName] = useState('')
@@ -123,27 +265,56 @@ export default function AdminOffices() {
       {/* Page Header: Title, Subtitle, and Onboard new office button */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            Offices
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              Offices
+            </h1>
+            {isLive && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                Live
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
-            Authorities and their regional offices. Each office has its own admin account.
+            Authorities and their regional offices. Click an office&apos;s On/Off pill to activate or deactivate it.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={scrollToWizard}
-          className="px-5 py-2.5 bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold rounded-xl text-xs sm:text-sm transition shadow-xs flex items-center gap-2 cursor-pointer self-start sm:self-auto"
-        >
-          Onboard new office
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={loadOffices}
+            disabled={loading}
+            className="px-3.5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-xs sm:text-sm transition shadow-2xs cursor-pointer disabled:opacity-50"
+          >
+            {loading ? 'Loading...' : 'Refresh'}
+          </button>
+          <button
+            type="button"
+            onClick={scrollToWizard}
+            className="px-5 py-2.5 bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold rounded-xl text-xs sm:text-sm transition shadow-xs flex items-center gap-2 cursor-pointer"
+          >
+            Onboard new office
+          </button>
+        </div>
       </div>
 
       {/* Main Two-Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Offices Hierarchy Table */}
         <div className="lg:col-span-7 xl:col-span-8 bg-white border border-slate-200/90 rounded-2xl overflow-hidden shadow-2xs">
+          <div className="px-4 py-3 border-b border-slate-200/80 flex items-center justify-between gap-3">
+            <input
+              type="search"
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+              placeholder="Filter offices by name, authority, or category..."
+              className="w-full sm:max-w-sm border border-slate-200 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-slate-800 bg-slate-50/70 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25"
+            />
+            <span className="text-xs text-slate-500 whitespace-nowrap">
+              {offices.filter((o) => !o.isParent).length} offices
+            </span>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
               <thead>
@@ -151,7 +322,7 @@ export default function AdminOffices() {
                   <th className="py-3 px-4 font-semibold">Office</th>
                   <th className="py-3 px-4 font-semibold">Categories handled</th>
                   <th className="py-3 px-4 font-semibold">Admin</th>
-                  <th className="py-3 px-4 font-semibold">Engineers</th>
+                  <th className="py-3 px-4 font-semibold">{isLive ? 'Open tickets' : 'Engineers'}</th>
                   <th className="py-3 px-4 font-semibold text-right">Active</th>
                 </tr>
               </thead>
@@ -211,20 +382,26 @@ export default function AdminOffices() {
                         {office.engineers}
                       </td>
 
-                      {/* Active Status Pill matching mockup */}
+                      {/* Active Status Toggle Pill */}
                       <td className="py-3 px-4 text-right">
                         {isParent ? (
                           <span className="text-xs font-semibold text-slate-600">
                             {office.active}
                           </span>
-                        ) : office.active === 'On' ? (
-                          <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                            On
-                          </span>
                         ) : (
-                          <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">
-                            Off
-                          </span>
+                          <button
+                            type="button"
+                            disabled={togglingId === office.id}
+                            onClick={() => handleToggleOfficeActive(office)}
+                            title={office.active === 'On' ? 'Click to deactivate office' : 'Click to activate office'}
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                              office.active === 'On'
+                                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200/80'
+                                : 'bg-slate-100 text-slate-500 hover:bg-slate-200/80'
+                            }`}
+                          >
+                            {togglingId === office.id ? '...' : office.active}
+                          </button>
                         )}
                       </td>
                     </tr>

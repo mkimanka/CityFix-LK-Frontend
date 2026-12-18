@@ -8,6 +8,11 @@ import { OFFICE_NOTIFICATIONS } from '../data/officeData.js'
 import { DEPARTMENT_VERIFICATIONS, DEPARTMENT_TRANSFERS } from '../data/officeWorkflowData.js'
 import { SUPERADMIN_DATA } from '../data/superadminData.js'
 import { changeLanguage } from '../utils/translator.js'
+import {
+  fetchNotifications,
+  formatNotifTime,
+  markAllNotificationsRead,
+} from '../api/notifications.js'
 
 function SidebarIcon({ path }) {
   const common = {
@@ -206,9 +211,43 @@ export default function SidebarLayout({ links, dark = false, title }) {
   const [lang, setLang] = useState(() => localStorage.getItem('cityfix_lang') || 'en')
   const [notifOpen, setNotifOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
-  const [notifications, setNotifications] = useState(OFFICE_NOTIFICATIONS)
+  const [notifications, setNotifications] = useState([])
+  const [isLiveNotifs, setIsLiveNotifs] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+
+  const loadNotifications = () => {
+    fetchNotifications()
+      .then((data) => {
+        const mapped = (Array.isArray(data?.items) ? data.items : []).map((n) => ({
+          id: n.id,
+          ticketId: n.ticket_id,
+          text: n.title,
+          body: n.body || '',
+          unread: !n.read,
+          time: formatNotifTime(n.created_at),
+          to: n.ticket_id
+            ? dark
+              ? '/admin/escalations'
+              : `/office/tickets/${n.ticket_id}`
+            : dark
+              ? '/admin/broadcasts'
+              : '/office/tickets',
+        }))
+        setNotifications(mapped)
+        setIsLiveNotifs(true)
+      })
+      .catch(() => {
+        setNotifications((prev) => (prev.length ? prev : OFFICE_NOTIFICATIONS))
+        setIsLiveNotifs(false)
+      })
+  }
+
+  useEffect(() => {
+    loadNotifications()
+    const id = setInterval(loadNotifications, 30000)
+    return () => clearInterval(id)
+  }, [user?.id, dark])
 
   const pendingVerifCount = (
     DEPARTMENT_VERIFICATIONS[currentDeptId] || DEPARTMENT_VERIFICATIONS.RDA
@@ -257,8 +296,11 @@ export default function SidebarLayout({ links, dark = false, title }) {
     setDeptDropdownOpen(false)
   }
 
-  const markAllNotifsRead = () => {
+  const markAllNotifsRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
+    if (isLiveNotifs) {
+      await markAllNotificationsRead().catch(() => {})
+    }
   }
 
   const handleOpenNotif = (notif) => {
@@ -415,9 +457,81 @@ export default function SidebarLayout({ links, dark = false, title }) {
               </form>
             </div>
 
-            {/* Right Controls: Theme Toggle + User Profile (Super admin) */}
+            {/* Right Controls: Theme Toggle + Notifications + User Profile (Super admin) */}
             <div className="flex items-center gap-2.5">
               <ThemeToggle />
+
+              <div className="relative" ref={notifRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !notifOpen
+                    setNotifOpen(next)
+                    if (next) loadNotifications()
+                  }}
+                  aria-label="Admin notifications"
+                  className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 relative transition-colors shadow-2xs"
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                  {unreadNotifCount > 0 && (
+                    <span className="w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white absolute top-1 right-1" />
+                  )}
+                </button>
+
+                {notifOpen && (
+                  <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl py-3 z-40">
+                    <div className="px-4 pb-2 border-b border-slate-100 flex items-center justify-between">
+                      <span className="text-sm font-bold text-slate-900">
+                        Alerts {unreadNotifCount > 0 ? `(${unreadNotifCount})` : ''}
+                      </span>
+                      {unreadNotifCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllNotifsRead}
+                          className="text-xs font-semibold text-[#0f766e] hover:underline"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                      {notifications.length === 0 ? (
+                        <div className="px-4 py-6 text-center text-xs text-slate-500">
+                          No alerts yet.
+                        </div>
+                      ) : (
+                        notifications.map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => handleOpenNotif(n)}
+                            className={`w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 transition-colors ${
+                              n.unread ? 'bg-teal-50/40' : ''
+                            }`}
+                          >
+                            <p className="font-semibold text-slate-800 leading-snug">{n.text}</p>
+                            {n.body && <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{n.body}</p>}
+                            <p className="text-[11px] text-slate-400 mt-1">{n.time}</p>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
               <div className="relative" ref={profileRef}>
               <button
                 type="button"
@@ -728,7 +842,11 @@ export default function SidebarLayout({ links, dark = false, title }) {
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
-                onClick={() => setNotifOpen((o) => !o)}
+                onClick={() => {
+                  const next = !notifOpen
+                  setNotifOpen(next)
+                  if (next) loadNotifications()
+                }}
                 aria-label="Office notifications"
                 className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 relative transition-colors shadow-2xs"
               >
@@ -767,19 +885,26 @@ export default function SidebarLayout({ links, dark = false, title }) {
                     )}
                   </div>
                   <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
-                    {notifications.map((n) => (
-                      <button
-                        key={n.id}
-                        type="button"
-                        onClick={() => handleOpenNotif(n)}
-                        className={`w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 transition-colors ${
-                          n.unread ? 'bg-teal-50/40' : ''
-                        }`}
-                      >
-                        <p className="font-medium text-slate-800 leading-snug">{n.text}</p>
-                        <p className="text-[11px] text-slate-400 mt-1">{n.time}</p>
-                      </button>
-                    ))}
+                    {notifications.length === 0 ? (
+                      <div className="px-4 py-6 text-center text-xs text-slate-500">
+                        No alerts yet.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => handleOpenNotif(n)}
+                          className={`w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 transition-colors ${
+                            n.unread ? 'bg-teal-50/40' : ''
+                          }`}
+                        >
+                          <p className="font-medium text-slate-800 leading-snug">{n.text}</p>
+                          {n.body && <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{n.body}</p>}
+                          <p className="text-[11px] text-slate-400 mt-1">{n.time}</p>
+                        </button>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
