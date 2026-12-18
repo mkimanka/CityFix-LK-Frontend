@@ -1,5 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { PLATFORM_SERVICES, INITIAL_BROADCASTS } from '../../data/superadminWorkflowData.js'
+import {
+  fetchAdminBroadcasts,
+  createAdminBroadcast,
+  formatAuditTimestamp,
+} from '../../api/admin.js'
 
 const SERVICE_STYLE = {
   Running: { badge: 'bg-[#dcfce7] text-[#15803d]', dot: 'bg-[#16a34a]' },
@@ -7,14 +12,59 @@ const SERVICE_STYLE = {
   Delayed: { badge: 'bg-[#fef3c7] text-[#b45309]', dot: 'bg-[#d97706]' },
 }
 
+const AUDIENCE_OPTIONS = [
+  { value: 'all', label: 'All Users (Citizens & Staff)' },
+  { value: 'office', label: 'Office Admins Only' },
+  { value: 'engineer', label: 'Field Engineers Only' },
+  { value: 'citizen', label: 'Citizens Only' },
+  { value: 'admin', label: 'Super Admins Only' },
+]
+
+const AUDIENCE_LABELS = Object.fromEntries(AUDIENCE_OPTIONS.map((o) => [o.value, o.label]))
+
+function mapLiveBroadcast(row) {
+  return {
+    id: `BC-${row.id}`,
+    rawId: row.id,
+    title: row.title,
+    body: row.body,
+    audience: AUDIENCE_LABELS[row.audience] || row.audience || 'All Users',
+    channel: 'In-app notification',
+    sentAt: formatAuditTimestamp(row.created_at),
+    status: 'Delivered',
+  }
+}
+
 export default function AdminBroadcasts() {
   const [services, setServices] = useState(PLATFORM_SERVICES)
   const [broadcasts, setBroadcasts] = useState(INITIAL_BROADCASTS)
+  const [isLive, setIsLive] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [sending, setSending] = useState(false)
   const [title, setTitle] = useState('')
-  const [audience, setAudience] = useState('All Users (Citizens & Staff)')
+  const [audience, setAudience] = useState('all')
   const [channel, setChannel] = useState('In-app banner + Push')
   const [message, setMessage] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
+
+  const loadBroadcasts = useCallback(async () => {
+    setLoading(true)
+    try {
+      const rows = await fetchAdminBroadcasts()
+      if (Array.isArray(rows)) {
+        setBroadcasts(rows.map(mapLiveBroadcast))
+        setIsLive(true)
+      }
+    } catch {
+      // Keep fallback data if backend is unreachable
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadBroadcasts()
+  }, [loadBroadcasts])
 
   const showToast = (msg) => {
     setToastMsg(msg)
@@ -28,21 +78,47 @@ export default function AdminBroadcasts() {
     showToast('Notification queue flushed and retried — all workers are healthy.')
   }
 
-  const handleSendBroadcast = (e) => {
+  const handleSendBroadcast = async (e) => {
     e.preventDefault()
-    if (!title.trim()) return
-    const nextItem = {
-      id: `BC-${100 + broadcasts.length + 1}`,
-      title: title.trim(),
-      audience,
-      channel,
-      sentAt: 'Just now',
-      status: 'Delivered',
+    if (!title.trim() || !message.trim()) {
+      showToast('Please enter both a headline and message details.')
+      return
     }
-    setBroadcasts((prev) => [nextItem, ...prev])
-    setTitle('')
-    setMessage('')
-    showToast(`Broadcast "${nextItem.title}" sent via ${channel}.`)
+
+    setSending(true)
+    try {
+      const created = await createAdminBroadcast({
+        title: title.trim(),
+        body: message.trim(),
+        audience,
+      })
+      const mapped = mapLiveBroadcast(created)
+      setBroadcasts((prev) => [mapped, ...prev])
+      setIsLive(true)
+      setTitle('')
+      setMessage('')
+      showToast(`Broadcast "${mapped.title}" sent to ${mapped.audience}.`)
+    } catch (err) {
+      if (isLive) {
+        showToast(err?.message || 'Failed to send broadcast.')
+      } else {
+        const nextItem = {
+          id: `BC-${100 + broadcasts.length + 1}`,
+          title: title.trim(),
+          body: message.trim(),
+          audience: AUDIENCE_LABELS[audience] || audience,
+          channel,
+          sentAt: 'Just now',
+          status: 'Delivered',
+        }
+        setBroadcasts((prev) => [nextItem, ...prev])
+        setTitle('')
+        setMessage('')
+        showToast(`Broadcast "${nextItem.title}" saved locally (backend offline).`)
+      }
+    } finally {
+      setSending(false)
+    }
   }
 
   return (
@@ -53,13 +129,31 @@ export default function AdminBroadcasts() {
         </div>
       )}
 
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-          Broadcasts & platform services
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Monitor live microservice health and dispatch system-wide notices across authorities or citizens.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              Broadcasts &amp; platform services
+            </h1>
+            {isLive && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                Live
+              </span>
+            )}
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Monitor live microservice health and dispatch system-wide notices across authorities or citizens.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={loadBroadcasts}
+          disabled={loading}
+          className="self-start sm:self-auto px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-xs sm:text-sm transition shadow-2xs cursor-pointer disabled:opacity-50"
+        >
+          {loading ? 'Loading...' : 'Refresh'}
+        </button>
       </div>
 
       {/* Platform Services Health Grid */}
@@ -139,10 +233,11 @@ export default function AdminBroadcasts() {
                 onChange={(e) => setAudience(e.target.value)}
                 className="w-full px-3 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#0f766e]"
               >
-                <option>All Users (Citizens &amp; Staff)</option>
-                <option>All Municipal Offices</option>
-                <option>Field Engineers Only</option>
-                <option>Western Province Citizens</option>
+                {AUDIENCE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -168,6 +263,7 @@ export default function AdminBroadcasts() {
             </label>
             <textarea
               rows={4}
+              required
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Write instructions, maintenance window timing, or alert notice..."
@@ -177,9 +273,10 @@ export default function AdminBroadcasts() {
 
           <button
             type="submit"
-            className="w-full bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-sm py-2.5 rounded-xl shadow-xs transition cursor-pointer"
+            disabled={sending}
+            className="w-full bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-sm py-2.5 rounded-xl shadow-xs transition cursor-pointer disabled:opacity-60"
           >
-            Send broadcast now
+            {sending ? 'Sending broadcast...' : 'Send broadcast now'}
           </button>
         </form>
 
@@ -191,31 +288,40 @@ export default function AdminBroadcasts() {
           </div>
 
           <div className="space-y-3">
-            {broadcasts.map((item) => (
-              <div
-                key={item.id}
-                className="border border-slate-100 bg-slate-50/60 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono text-slate-400">{item.id}</span>
-                    <span className="text-xs sm:text-sm font-semibold text-slate-900">
-                      {item.title}
+            {broadcasts.length === 0 ? (
+              <div className="py-10 text-center text-xs sm:text-sm text-slate-400">
+                {loading ? 'Loading broadcasts...' : 'No system broadcasts sent yet.'}
+              </div>
+            ) : (
+              broadcasts.map((item) => (
+                <div
+                  key={item.id}
+                  className="border border-slate-100 bg-slate-50/60 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-mono text-slate-400">{item.id}</span>
+                      <span className="text-xs sm:text-sm font-semibold text-slate-900">
+                        {item.title}
+                      </span>
+                    </div>
+                    {item.body && (
+                      <p className="text-xs text-slate-600 mt-1 line-clamp-2">{item.body}</p>
+                    )}
+                    <div className="text-xs text-slate-500 mt-1">
+                      {item.audience} &middot; {item.channel}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="text-xs text-slate-400">{item.sentAt}</span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#dcfce7] text-[#15803d]">
+                      {item.status}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-500 mt-1">
-                    {item.audience} &middot; {item.channel}
-                  </div>
                 </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-xs text-slate-400">{item.sentAt}</span>
-                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#dcfce7] text-[#15803d]">
-                    {item.status}
-                  </span>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>

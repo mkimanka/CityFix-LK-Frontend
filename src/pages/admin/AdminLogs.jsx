@@ -1,5 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { EXTENDED_AUDIT_LOGS } from '../../data/superadminWorkflowData.js'
+import {
+  fetchAdminAuditLogs,
+  formatAuditDetails,
+  formatAuditTimestamp,
+  mapAuditCategory,
+} from '../../api/admin.js'
 
 const CATEGORIES = ['All', 'Security', 'Dispatch', 'SLA', 'Config', 'Offices']
 
@@ -16,14 +22,49 @@ function escapeCsvCell(value) {
   return `"${str.replace(/"/g, '""')}"`
 }
 
+function mapLiveAuditRow(row) {
+  const detailsText = formatAuditDetails(row.details)
+  return {
+    id: row.id,
+    category: mapAuditCategory(row.action, row.target, row.details),
+    event: row.action || 'Event',
+    actor: row.actor || 'System',
+    target: detailsText ? `${row.target || '—'} · ${detailsText}` : row.target || '—',
+    ip: row.role ? String(row.role).toUpperCase() : 'SYSTEM',
+    time: formatAuditTimestamp(row.created_at),
+  }
+}
+
 export default function AdminLogs() {
+  const [logs, setLogs] = useState(EXTENDED_AUDIT_LOGS)
+  const [isLive, setIsLive] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [categoryFilter, setCategoryFilter] = useState('All')
   const [searchQuery, setSearchQuery] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
 
+  const loadLogs = useCallback(async () => {
+    setLoading(true)
+    try {
+      const rows = await fetchAdminAuditLogs()
+      if (Array.isArray(rows)) {
+        setLogs(rows.map(mapLiveAuditRow))
+        setIsLive(true)
+      }
+    } catch {
+      // Keep fallback data if backend is unreachable
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    loadLogs()
+  }, [loadLogs])
+
   const filteredLogs = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return EXTENDED_AUDIT_LOGS.filter((log) => {
+    return logs.filter((log) => {
       const matchesCategory = categoryFilter === 'All' || log.category === categoryFilter
       const matchesSearch =
         !q ||
@@ -33,10 +74,10 @@ export default function AdminLogs() {
         log.ip.toLowerCase().includes(q)
       return matchesCategory && matchesSearch
     })
-  }, [categoryFilter, searchQuery])
+  }, [logs, categoryFilter, searchQuery])
 
   const handleExportCsv = () => {
-    const headers = ['ID', 'Event', 'Category', 'Actor', 'Target', 'Timestamp', 'IP Address']
+    const headers = ['ID', 'Event', 'Category', 'Actor', 'Target', 'Timestamp', isLive ? 'Role' : 'IP Address']
     const rows = filteredLogs.map((l) =>
       [l.id, l.event, l.category, l.actor, l.target, l.time, l.ip].map(escapeCsvCell).join(',')
     )
@@ -64,21 +105,38 @@ export default function AdminLogs() {
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            System & security audit logs
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              System & security audit logs
+            </h1>
+            {isLive && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800">
+                Live
+              </span>
+            )}
+          </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Immutable trail of authentication events, SLA escalations, dispatches, and configuration edits.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="self-start sm:self-auto bg-[#0f766e] hover:bg-[#115e59] text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
-        >
-          Export CSV ({filteredLogs.length})
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={loadLogs}
+            disabled={loading}
+            className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-2xs transition cursor-pointer disabled:opacity-50"
+          >
+            {loading ? 'Loading...' : 'Refresh'}
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="bg-[#0f766e] hover:bg-[#115e59] text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
+          >
+            Export CSV ({filteredLogs.length})
+          </button>
+        </div>
       </div>
 
       {/* Category tabs & Search */}
@@ -87,8 +145,8 @@ export default function AdminLogs() {
           {CATEGORIES.map((cat) => {
             const count =
               cat === 'All'
-                ? EXTENDED_AUDIT_LOGS.length
-                : EXTENDED_AUDIT_LOGS.filter((l) => l.category === cat).length
+                ? logs.length
+                : logs.filter((l) => l.category === cat).length
             const active = categoryFilter === cat
             return (
               <button
@@ -128,7 +186,7 @@ export default function AdminLogs() {
                 <th className="py-3.5 px-5">Event</th>
                 <th className="py-3.5 px-5">Actor</th>
                 <th className="py-3.5 px-5">Target</th>
-                <th className="py-3.5 px-5">IP Address</th>
+                <th className="py-3.5 px-5">{isLive ? 'Role' : 'IP Address'}</th>
                 <th className="py-3.5 px-5 text-right">Time</th>
               </tr>
             </thead>

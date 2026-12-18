@@ -1,6 +1,11 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
+import {
+  fetchNotifications,
+  formatNotifTime,
+  markAllNotificationsRead,
+} from '../../api/notifications.js'
 
 const INITIAL_NOTIFICATIONS = [
   {
@@ -162,9 +167,43 @@ export default function AccountPage() {
     weeklySummary: false,
   })
 
-  // Notifications list
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS)
+  // Notifications list (live from GET /api/notifications)
+  const [notifications, setNotifications] = useState([])
+  const [isLiveNotifs, setIsLiveNotifs] = useState(false)
   const [notifFilter, setNotifFilter] = useState('all') // 'all' | 'unread'
+
+  useEffect(() => {
+    let cancelled = false
+    fetchNotifications()
+      .then((data) => {
+        if (cancelled) return
+        const mapped = (Array.isArray(data?.items) ? data.items : []).map((n) => {
+          const lower = (n.title || '').toLowerCase()
+          const type = lower.includes('resolved')
+            ? 'resolved'
+            : lower.includes('started') || lower.includes('progress')
+              ? 'progress'
+              : 'assigned'
+          return {
+            id: n.id,
+            title: n.title,
+            body: n.body || '',
+            time: formatNotifTime(n.created_at),
+            type,
+            unread: !n.read,
+            reportId: n.ticket_id ? `CF-${1000 + Number(n.ticket_id)}` : null,
+          }
+        })
+        setNotifications(mapped)
+        setIsLiveNotifs(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setNotifications(INITIAL_NOTIFICATIONS)
+        setIsLiveNotifs(false)
+      })
+    return () => { cancelled = true }
+  }, [])
 
   // Change password modal state
   const [pwModalOpen, setPwModalOpen] = useState(false)
@@ -195,8 +234,11 @@ export default function AccountPage() {
     setTimeout(() => setSavedNotice(false), 2600)
   }
 
-  const markAllRead = () => {
+  const markAllRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
+    if (isLiveNotifs) {
+      await markAllNotificationsRead().catch(() => {})
+    }
   }
 
   const toggleRead = (id) => {

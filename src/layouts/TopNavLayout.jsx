@@ -6,6 +6,11 @@ import { Logo } from '../components/ui.jsx'
 import { CITIZEN_NOTIFICATIONS, CITIZEN_I18N } from '../data/citizenData.js'
 import { ENGINEER_PROFILES } from '../data/engineerTasks.js'
 import { changeLanguage } from '../utils/translator.js'
+import {
+  fetchNotifications,
+  formatNotifTime,
+  markAllNotificationsRead,
+} from '../api/notifications.js'
 
 function getProfileMeta(user) {
   if (user?.role === 'engineer') {
@@ -45,8 +50,35 @@ export default function TopNavLayout({ links }) {
   const [lang, setLang] = useState(() => localStorage.getItem('cityfix_lang') || 'en')
   const [notifOpen, setNotifOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [notifications, setNotifications] = useState(CITIZEN_NOTIFICATIONS)
+  const [notifications, setNotifications] = useState([])
+  const [isLiveNotifs, setIsLiveNotifs] = useState(false)
   const dropdownRef = useRef(null)
+
+  const loadNotifications = () => {
+    fetchNotifications()
+      .then((data) => {
+        const mapped = (Array.isArray(data?.items) ? data.items : []).map((n) => ({
+          id: n.id,
+          ticketId: n.ticket_id,
+          title: n.title,
+          body: n.body || '',
+          unread: !n.read,
+          time: formatNotifTime(n.created_at),
+        }))
+        setNotifications(mapped)
+        setIsLiveNotifs(true)
+      })
+      .catch(() => {
+        setNotifications((prev) => (prev.length ? prev : CITIZEN_NOTIFICATIONS))
+        setIsLiveNotifs(false)
+      })
+  }
+
+  useEffect(() => {
+    loadNotifications()
+    const id = setInterval(loadNotifications, 30000)
+    return () => clearInterval(id)
+  }, [user?.id])
 
   const handleLanguageChange = (newLang) => {
     setLang(newLang)
@@ -75,8 +107,11 @@ export default function TopNavLayout({ links }) {
     return l.label
   }
 
-  const markAllRead = () => {
+  const markAllRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
+    if (isLiveNotifs) {
+      await markAllNotificationsRead().catch(() => {})
+    }
   }
 
   return (
@@ -118,7 +153,7 @@ export default function TopNavLayout({ links }) {
           {/* Right Controls */}
           <div className="flex items-center gap-2 sm:gap-2.5" ref={dropdownRef}>
             {isEngineer ? (
-              /* Engineer Header Right: Department Pill + Blue Avatar */
+              /* Engineer Header Right: Department Pill */
               <>
                 {dept && (
                   <span className="px-3.5 py-1.5 rounded-full bg-slate-100/90 border border-slate-200/70 text-slate-800 text-xs font-semibold hidden sm:inline-flex items-center">
@@ -127,116 +162,137 @@ export default function TopNavLayout({ links }) {
                 )}
               </>
             ) : (
-              /* Citizen Header Right: Language Switcher + Notification Bell */
-              <>
-                <div className="flex items-center rounded-xl border border-slate-200/80 p-0.5 bg-slate-100/80 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => handleLanguageChange('en')}
-                    className={`h-8 px-2.5 rounded-[9px] transition-all ${
-                      lang === 'en'
-                        ? 'bg-[#0f766e] text-white font-bold shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title="English"
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleLanguageChange('si')}
-                    className={`h-8 px-2.5 rounded-[9px] transition-all ${
-                      lang === 'si'
-                        ? 'bg-[#0f766e] text-white font-bold shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title="සිංහල"
-                  >
-                    සිං
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleLanguageChange('ta')}
-                    className={`h-8 px-2.5 rounded-[9px] transition-all ${
-                      lang === 'ta'
-                        ? 'bg-[#0f766e] text-white font-bold shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                    title="தமிழ்"
-                  >
-                    தமி
-                  </button>
-                </div>
+              /* Citizen Header Right: Language Switcher */
+              <div className="flex items-center rounded-xl border border-slate-200/80 p-0.5 bg-slate-100/80 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => handleLanguageChange('en')}
+                  className={`h-8 px-2.5 rounded-[9px] transition-all ${
+                    lang === 'en'
+                      ? 'bg-[#0f766e] text-white font-bold shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                  title="English"
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLanguageChange('si')}
+                  className={`h-8 px-2.5 rounded-[9px] transition-all ${
+                    lang === 'si'
+                      ? 'bg-[#0f766e] text-white font-bold shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                  title="සිංහල"
+                >
+                  සිං
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleLanguageChange('ta')}
+                  className={`h-8 px-2.5 rounded-[9px] transition-all ${
+                    lang === 'ta'
+                      ? 'bg-[#0f766e] text-white font-bold shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                  title="தமிழ்"
+                >
+                  தமி
+                </button>
+              </div>
+            )}
 
-                {/* Notification Bell */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNotifOpen((o) => !o)
-                      setMenuOpen(false)
-                    }}
-                    aria-label="Notifications"
-                    className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 relative transition-colors"
-                  >
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                    </svg>
+            {/* Live Notification Bell (Citizen & Field Engineer) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextOpen = !notifOpen
+                  setNotifOpen(nextOpen)
+                  setMenuOpen(false)
+                  if (nextOpen) loadNotifications()
+                }}
+                aria-label="Notifications"
+                className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 relative transition-colors"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {unreadCount > 0 && (
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white absolute top-1.5 right-1.5" />
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl py-3 z-40">
+                  <div className="px-4 pb-2 border-b border-slate-100 flex items-center justify-between">
+                    <span className="text-sm font-bold text-slate-900">
+                      Notifications {unreadCount > 0 ? `(${unreadCount})` : ''}
+                    </span>
                     {unreadCount > 0 && (
-                      <span className="w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-white absolute top-1.5 right-1.5" />
+                      <button
+                        type="button"
+                        onClick={markAllRead}
+                        className="text-xs font-semibold text-[#0f766e] hover:underline"
+                      >
+                        Mark all read
+                      </button>
                     )}
-                  </button>
-
-                  {notifOpen && (
-                    <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl py-3 z-40">
-                      <div className="px-4 pb-2 border-b border-slate-100 flex items-center justify-between">
-                        <span className="text-sm font-bold text-slate-900">Notifications</span>
-                        {unreadCount > 0 && (
-                          <button
-                            type="button"
-                            onClick={markAllRead}
-                            className="text-xs font-semibold text-[#0f766e] hover:underline"
-                          >
-                            Mark all read
-                          </button>
-                        )}
+                  </div>
+                  <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                    {notifications.length === 0 ? (
+                      <div className="px-4 py-6 text-center text-xs text-slate-500">
+                        No notifications yet.
                       </div>
-                      <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
-                        {notifications.map((n) => (
-                          <div
-                            key={n.id}
-                            className={`px-4 py-2.5 text-xs ${n.unread ? 'bg-teal-50/40' : ''}`}
-                          >
-                            <p className="font-medium text-slate-800 leading-snug">{n.title}</p>
-                            <p className="text-[11px] text-slate-400 mt-1">{n.time}</p>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="px-4 pt-2 border-t border-slate-100">
-                        <Link
-                          to="/citizen/account?tab=notifications"
-                          onClick={() => setNotifOpen(false)}
-                          className="text-xs font-semibold text-[#0f766e] hover:underline"
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setNotifOpen(false)
+                            if (isEngineer && n.ticketId) nav(`/engineer/tasks/${n.ticketId}`)
+                            else if (!isEngineer) nav('/citizen/reports')
+                          }}
+                          className={`w-full text-left px-4 py-2.5 text-xs hover:bg-slate-50 transition-colors ${
+                            n.unread ? 'bg-teal-50/40' : ''
+                          }`}
                         >
-                          View all notifications →
-                        </Link>
-                      </div>
+                          <p className="font-semibold text-slate-800 leading-snug">{n.title}</p>
+                          {n.body && (
+                            <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{n.body}</p>
+                          )}
+                          <p className="text-[11px] text-slate-400 mt-1">{n.time}</p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  {!isEngineer && (
+                    <div className="px-4 pt-2 border-t border-slate-100">
+                      <Link
+                        to="/citizen/account?tab=notifications"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-xs font-semibold text-[#0f766e] hover:underline"
+                      >
+                        View all notifications →
+                      </Link>
                     </div>
                   )}
                 </div>
-              </>
-            )}
+              )}
+            </div>
 
             {/* User Avatar Circle (Blue SP for Engineer, Teal NP for Citizen) */}
             <div className="relative">

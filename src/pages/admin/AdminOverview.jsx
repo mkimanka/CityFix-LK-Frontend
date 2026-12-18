@@ -1,12 +1,92 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SUPERADMIN_DATA } from '../../data/superadminData.js'
+import { fetchAdminOverview } from '../../api/admin.js'
+
+function mapOverviewData(apiData) {
+  const total = apiData.tickets ?? 0
+  const open = apiData.open ?? 0
+  const resolved = apiData.resolved ?? Math.max(0, total - open)
+  const resolvedPct = total > 0 ? Math.round((resolved / total) * 100) : 0
+  const citizens = apiData.citizens ?? 0
+  const staff = apiData.staff ?? 0
+  const activeOffices = apiData.active_offices ?? 0
+  const totalOffices = apiData.total_offices ?? activeOffices
+
+  const authorities = (Array.isArray(apiData.byDepartment) ? apiData.byDepartment : []).map((d) => {
+    const slaPct = d.sla_met_pct ?? 100
+    const avg = Number(d.avg_days ?? 0)
+    return {
+      id: d.department,
+      name: `${d.department} — ${d.name || d.department}`,
+      open: d.open ?? 0,
+      resolved: d.resolved ?? Math.max(0, (d.total ?? 0) - (d.open ?? 0)),
+      avgTime: avg > 0 ? `${avg.toFixed(1)} days` : '—',
+      slaMet: `${slaPct}%`,
+      slaMetScore: slaPct,
+    }
+  })
+
+  const categories = (Array.isArray(apiData.byCategory) ? apiData.byCategory : []).map((c) => ({
+    name: c.name,
+    count: (c.count ?? 0).toLocaleString(),
+    countNum: c.count ?? 0,
+  }))
+
+  return {
+    kpis: {
+      totalReports: total.toLocaleString(),
+      reportsWeeklyChange: `${open.toLocaleString()} currently open`,
+      resolvedPercentage: `${resolvedPct}%`,
+      resolvedCount: `${resolved.toLocaleString()} of ${total.toLocaleString()} tickets`,
+      activeOffices: String(activeOffices),
+      activeOfficesNote: `${activeOffices} of ${totalOffices} offices active`,
+      registeredUsers: (citizens + staff).toLocaleString(),
+      staffAccounts: `${citizens.toLocaleString()} citizens · ${staff.toLocaleString()} staff`,
+      slaBreaches: apiData.sla_breached ?? 0,
+      slaBreachesNote:
+        (apiData.sla_breached ?? 0) > 0
+          ? 'Open tickets past SLA deadline requiring immediate escalation review.'
+          : 'All open tickets are currently within their SLA window.',
+    },
+    authorities: authorities.length > 0 ? authorities : SUPERADMIN_DATA.authorities,
+    categories: categories.length > 0 ? categories : SUPERADMIN_DATA.categories,
+    platformHealth: {
+      aiEngine: 'Online',
+      database: 'Healthy',
+      notifications: 'Active',
+      aiAccuracy: 'Live',
+    },
+  }
+}
 
 export default function AdminOverview() {
   const [data, setData] = useState(SUPERADMIN_DATA)
+  const [loading, setLoading] = useState(true)
+  const [isLive, setIsLive] = useState(false)
   const [timeframe, setTimeframe] = useState('Monthly summary')
   const [exportModalOpen, setExportModalOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setLoading(true)
+    fetchAdminOverview()
+      .then((res) => {
+        if (cancelled) return
+        setData(mapOverviewData(res))
+        setIsLive(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setData(SUPERADMIN_DATA)
+        setIsLive(false)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
+  }, [])
 
   const showToast = (msg) => {
     setToastMsg(msg)
@@ -18,7 +98,7 @@ export default function AdminOverview() {
     showToast(`System overview report exported as ${type} successfully.`)
   }
 
-  const maxCategoryCount = 4200
+  const maxCategoryCount = Math.max(1, ...data.categories.map((c) => c.countNum || 0))
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -35,9 +115,18 @@ export default function AdminOverview() {
       {/* Page Header: Title, Subtitle, and Export Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            System overview
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              System overview
+            </h1>
+            {isLive && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live
+              </span>
+            )}
+            {loading && <span className="text-xs text-slate-400">Syncing...</span>}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             All authorities and offices across Western Province, in one view.
           </p>
