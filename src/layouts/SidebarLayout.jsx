@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-do
 import { useAuth } from '../context/AuthContext.jsx'
 import { DEPARTMENTS, getDept } from '../data/departments.js'
 import { Logo } from '../components/ui.jsx'
+import ThemeToggle from '../components/ThemeToggle.jsx'
 import { OFFICE_NOTIFICATIONS } from '../data/officeData.js'
 import { DEPARTMENT_VERIFICATIONS, DEPARTMENT_TRANSFERS } from '../data/officeWorkflowData.js'
 import { SUPERADMIN_DATA } from '../data/superadminData.js'
@@ -531,7 +532,6 @@ export default function SidebarLayout({ links, dark = false, title }) {
                   </div>
                 )}
               </div>
-
               <div className="relative" ref={profileRef}>
               <button
                 type="button"
@@ -796,6 +796,8 @@ export default function SidebarLayout({ links, dark = false, title }) {
 
           {/* Right Header Controls */}
           <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle />
+
             {/* Language Switcher */}
             <div className="flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-semibold">
               <button

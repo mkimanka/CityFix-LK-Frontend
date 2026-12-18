@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import CityHeatmap from '../../components/CityHeatmap.jsx'
+import ThemeToggle from '../../components/ThemeToggle.jsx'
 import { changeLanguage } from '../../utils/translator.js'
 import { fetchPublicHeatmap, fetchPublicStats } from '../../api/public.js'
 import {
@@ -295,6 +296,8 @@ export default function PublicDashboard() {
           </Link>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <ThemeToggle />
+
             {/* Language Switcher */}
             <div className="flex items-center rounded-xl border border-slate-200/80 p-0.5 bg-slate-100/80 text-xs font-semibold">
               <button
