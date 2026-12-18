@@ -8,8 +8,14 @@ import LocationPinMap from '../../components/LocationPinMap.jsx'
 import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
 import NavigateModal from '../../components/NavigateModal.jsx'
 import TicketComments from '../../components/TicketComments.jsx'
-import { fetchTicketById } from '../../api/tickets.js'
+import { fetchTicketById, startTicketWork, submitTicketProof } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
+
+async function dataUrlToFile(dataUrl, filename = 'after-proof.jpg') {
+  const res = await fetch(dataUrl)
+  const blob = await res.blob()
+  return new File([blob], filename, { type: blob.type || 'image/jpeg' })
+}
 
 function formatSlaRemaining(minutesLeft, breached) {
   if (breached || minutesLeft <= 0) return 'SLA Breached'
@@ -102,6 +108,11 @@ export default function TaskDetail() {
   const [status, setStatus] = useState(savedDraft?.status || task.status)
   const [beforePhotoUrl, setBeforePhotoUrl] = useState(savedDraft?.beforePhotoUrl || null)
   const [afterPhotoUrl, setAfterPhotoUrl] = useState(savedDraft?.afterPhotoUrl || null)
+  const [afterPhotoFile, setAfterPhotoFile] = useState(null)
+  const [proofCoords, setProofCoords] = useState(null) // null -> uses task.coords, or live GPS when captured
+  const [startingWork, setStartingWork] = useState(false)
+  const [submittingProof, setSubmittingProof] = useState(false)
+  const [proofError, setProofError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -138,18 +149,51 @@ export default function TaskDetail() {
   const afterCameraRef = useRef(null)
   const afterUploadRef = useRef(null)
 
-  const coordsText = `${task.coords.lat.toFixed(4)} N, ${task.coords.lng.toFixed(4)} E`
+  const activeCoords = proofCoords || task.coords
+  const coordsText = `${activeCoords.lat.toFixed(4)} N, ${activeCoords.lng.toFixed(4)} E`
 
   const flashBanner = (msg, tone = 'success') => {
     setBannerMsg({ msg, tone })
     setTimeout(() => setBannerMsg(null), 3500)
   }
 
-  const handleStartAndScroll = () => {
+  const handleUseCurrentGps = () => {
+    if (!navigator.geolocation) return
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setProofCoords({
+          lat: Number(pos.coords.latitude.toFixed(5)),
+          lng: Number(pos.coords.longitude.toFixed(5)),
+        })
+        flashBanner('Live device GPS attached to proof.')
+      },
+      () => flashBanner('Could not read device GPS — using task coordinates.', 'warn'),
+      { enableHighAccuracy: true, timeout: 8000 }
+    )
+  }
+
+  const handleStartAndScroll = async () => {
     if (status === 'Assigned') {
-      setStatus('In progress')
-      setSyncedEngineerStatus(deptId, 'On task')
-      flashBanner('Work started — status updated to In progress.')
+      if (isLive && !startingWork) {
+        setStartingWork(true)
+        try {
+          await startTicketWork(task.numericId ?? task.id)
+          const refreshed = await fetchTicketById(task.numericId ?? task.id)
+          const mapped = mapApiTask(refreshed, fallbackTask)
+          setTask(mapped)
+          setStatus(mapped.status)
+          setSyncedEngineerStatus(deptId, 'On task')
+          flashBanner('Work started — status updated to In progress.')
+        } catch (err) {
+          flashBanner(err.message || 'Could not start work.', 'warn')
+        } finally {
+          setStartingWork(false)
+        }
+      } else {
+        setStatus('In progress')
+        setSyncedEngineerStatus(deptId, 'On task')
+        flashBanner('Work started — status updated to In progress.')
+      }
     }
     uploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -165,15 +209,47 @@ export default function TaskDetail() {
     const file = e.target.files?.[0]
     if (!file) return
     setAfterPhotoUrl(URL.createObjectURL(file))
-    if (status === 'Assigned') {
-      setStatus('In progress')
-      setSyncedEngineerStatus(deptId, 'On task')
-    }
+    setAfterPhotoFile(file)
+    setProofError('')
     flashBanner('After photo attached with GPS & timestamp.')
   }
 
-  const handleMarkCompleted = (e) => {
+  const handleMarkCompleted = async (e) => {
     e.preventDefault()
+    setProofError('')
+
+    if (isLive) {
+      if (!afterPhotoFile) {
+        setProofError('Please take or upload an after photo before submitting proof.')
+        return
+      }
+      if (submittingProof) return
+      setSubmittingProof(true)
+      try {
+        const res = await submitTicketProof(task.numericId ?? task.id, {
+          photo: afterPhotoFile,
+          lat: activeCoords.lat,
+          lng: activeCoords.lng,
+          notes: workNotes.trim() || undefined,
+        })
+        const refreshed = await fetchTicketById(task.numericId ?? task.id)
+        const mapped = mapApiTask(refreshed, fallbackTask)
+        setTask(mapped)
+        setStatus(mapped.status)
+        if (mapped.afterPhotoUrl) setAfterPhotoUrl(mapped.afterPhotoUrl)
+        setAfterPhotoFile(null)
+        setSyncedEngineerStatus(deptId, 'Available')
+        const gpsNote = res.gpsOk ? 'GPS check passed' : 'GPS check flagged (>100 m)'
+        setActionNotice(`Proof submitted (${gpsNote})`)
+        flashBanner(`Proof submitted for office verification! (${gpsNote})`, res.gpsOk ? 'success' : 'warn')
+      } catch (err) {
+        setProofError(err.message || 'Failed to submit completion proof.')
+      } finally {
+        setSubmittingProof(false)
+      }
+      return
+    }
+
     setStatus('Completed')
     setSyncedEngineerStatus(deptId, 'Available')
     try {
@@ -210,8 +286,8 @@ export default function TaskDetail() {
     flashBanner(`Transfer request sent to office admin for reassignment to ${targetOffice}.`, 'warn')
   }
 
-  const workStarted = status === 'In progress' || status === 'Completed'
-  const proofSubmitted = status === 'Completed'
+  const workStarted = ['In progress', 'Awaiting verification', 'Resolved', 'Completed'].includes(status)
+  const proofSubmitted = ['Awaiting verification', 'Resolved', 'Completed'].includes(status)
 
   return (
     <div className="flex flex-col">
@@ -544,12 +620,28 @@ export default function TaskDetail() {
             {/* GPS & Timestamp Pills */}
             <div className="flex flex-wrap items-center gap-2 mt-4">
               <span className="bg-blue-100/80 text-blue-700 text-[11px] font-semibold px-3 py-1 rounded-full">
-                GPS {coordsText}
+                GPS {coordsText} {proofCoords ? '(live GPS)' : '(site pin)'}
               </span>
+              <button
+                type="button"
+                onClick={handleUseCurrentGps}
+                className="text-[11px] font-semibold text-[#0f766e] hover:underline px-2 py-1 cursor-pointer"
+              >
+                Use my GPS
+              </button>
               <span className="bg-blue-100/80 text-blue-700 text-[11px] font-semibold px-3 py-1 rounded-full">
                 Timestamp added automatically
               </span>
             </div>
+
+            {proofError && (
+              <div
+                role="alert"
+                className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700"
+              >
+                {proofError}
+              </div>
+            )}
 
             {/* Work Notes */}
             <div className="mt-4">
@@ -573,14 +665,20 @@ export default function TaskDetail() {
             <div className="flex flex-wrap items-center gap-2.5 mt-4">
               <button
                 type="submit"
-                disabled={status === 'Completed'}
-                className={`h-10 px-5 rounded-xl font-semibold text-xs sm:text-sm shadow-2xs transition-colors ${
-                  status === 'Completed'
+                disabled={submittingProof || proofSubmitted}
+                className={`h-10 px-5 rounded-xl font-semibold text-xs sm:text-sm shadow-2xs transition-colors disabled:opacity-60 ${
+                  proofSubmitted
                     ? 'bg-emerald-600 text-white cursor-default'
                     : 'bg-[#0f766e] hover:bg-[#115e59] text-white cursor-pointer'
                 }`}
               >
-                {status === 'Completed' ? 'Completed ✓' : 'Mark as completed'}
+                {submittingProof
+                  ? 'Uploading proof...'
+                  : proofSubmitted
+                    ? status === 'Resolved'
+                      ? 'Resolved ✓'
+                      : 'Awaiting verification ✓'
+                    : 'Submit proof & complete'}
               </button>
               <button
                 type="button"
@@ -596,7 +694,7 @@ export default function TaskDetail() {
                 </span>
               )}
 
-              {status === 'Completed' && (
+              {proofSubmitted && (
                 <Link
                   to="/engineer/completed"
                   className="text-xs font-semibold text-[#0f766e] hover:underline ml-auto"
@@ -674,10 +772,11 @@ export default function TaskDetail() {
           <div className="flex flex-col gap-2.5">
             <button
               type="button"
+              disabled={startingWork}
               onClick={handleStartAndScroll}
-              className="w-full h-11 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-sm shadow-2xs transition-colors"
+              className="w-full h-11 rounded-xl bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm shadow-2xs transition-colors"
             >
-              Start work and upload proof
+              {startingWork ? 'Starting work...' : 'Start work and upload proof'}
             </button>
 
             <button
@@ -709,17 +808,20 @@ export default function TaskDetail() {
       <CameraCaptureModal
         open={Boolean(cameraTarget)}
         title={cameraTarget === 'before' ? 'Retake before photo' : 'Take after photo'}
-        onCapture={(dataUrl) => {
+        onCapture={async (dataUrl) => {
           if (cameraTarget === 'before') {
             setBeforePhotoUrl(dataUrl)
             flashBanner('Before photo updated.')
           } else if (cameraTarget === 'after') {
             setAfterPhotoUrl(dataUrl)
-            if (status === 'Assigned') {
-              setStatus('In progress')
-              setSyncedEngineerStatus(deptId, 'On task')
+            setProofError('')
+            try {
+              const file = await dataUrlToFile(dataUrl, `after-${Date.now()}.jpg`)
+              setAfterPhotoFile(file)
+              flashBanner('After photo attached with GPS & timestamp.')
+            } catch {
+              setProofError('Could not process camera photo. Please try uploading from device.')
             }
-            flashBanner('After photo attached with GPS & timestamp.')
           }
         }}
         onClose={() => setCameraTarget(null)}

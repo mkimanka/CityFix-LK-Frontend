@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { MapContainer, TileLayer, Circle, CircleMarker, Tooltip, useMap } from 'react-leaflet'
+import { MapContainer, TileLayer, Circle, CircleMarker, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 
 const DEFAULT_USER_COORDS = [6.8895, 79.908]
@@ -23,9 +23,22 @@ function RadiusZoomController({ center, radiusM }) {
   return null
 }
 
+function MapClickRecenter({ onMoveCenter }) {
+  useMapEvents({
+    click(e) {
+      onMoveCenter?.([
+        Number(e.latlng.lat.toFixed(5)),
+        Number(e.latlng.lng.toFixed(5)),
+      ])
+    },
+  })
+  return null
+}
+
 export default function NearbyIssuesMap({
   issues,
   center = DEFAULT_USER_COORDS,
+  onMoveCenter,
   selectedIssueId,
   hoveredIssueId,
   onSelectIssue,
@@ -41,12 +54,13 @@ export default function NearbyIssuesMap({
       <MapContainer
         center={center}
         zoom={14}
-        minZoom={11}
+        minZoom={9}
         maxZoom={18}
-        scrollWheelZoom={false}
+        scrollWheelZoom={true}
         style={{ height: '100%', width: '100%' }}
       >
         <RadiusZoomController center={center} radiusM={radiusM} />
+        <MapClickRecenter onMoveCenter={onMoveCenter} />
 
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

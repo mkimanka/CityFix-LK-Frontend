@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENT_TASKS, ENGINEER_PROFILES } from '../../data/engineerTasks.js'
 import { getSyncedEngineerStatus, setSyncedEngineerStatus } from '../../data/crewsData.js'
 import NavigateModal from '../../components/NavigateModal.jsx'
-import { fetchTickets } from '../../api/tickets.js'
+import { fetchTickets, startTicketWork, submitTicketProof } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
 
 function formatSlaLeft(minutesLeft, breached) {
@@ -64,7 +64,9 @@ export default function MyTasks() {
   const [completedToday, setCompletedToday] = useState(0)
   const [proofTask, setProofTask] = useState(null)
   const [proofPhotoUrl, setProofPhotoUrl] = useState(null)
+  const [proofPhotoFile, setProofPhotoFile] = useState(null)
   const [proofNotes, setProofNotes] = useState('')
+  const [submittingProof, setSubmittingProof] = useState(false)
   const [navTask, setNavTask] = useState(null)
   const [toastMsg, setToastMsg] = useState(null)
   const [dutyStatus, setDutyStatus] = useState(
@@ -112,7 +114,15 @@ export default function MyTasks() {
   const inProgressCount = activeTasks.filter((t) => t.status === 'In progress').length
   const slaRiskCount = activeTasks.filter((t) => t.slaAtRisk).length
 
-  const handleStartWork = (taskId) => {
+  const handleStartWork = async (taskId) => {
+    if (isLive) {
+      try {
+        await startTicketWork(taskId)
+      } catch (err) {
+        showToast(err.message || 'Could not start work.')
+        return
+      }
+    }
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, status: 'In progress' } : t))
     )
@@ -130,6 +140,7 @@ export default function MyTasks() {
   const openProofModal = (task) => {
     setProofTask(task)
     setProofPhotoUrl(null)
+    setProofPhotoFile(null)
     setProofNotes('')
   }
 
@@ -137,15 +148,41 @@ export default function MyTasks() {
     const file = e.target.files?.[0]
     if (!file) return
     setProofPhotoUrl(URL.createObjectURL(file))
+    setProofPhotoFile(file)
   }
 
-  const handleSubmitProof = (e) => {
+  const handleSubmitProof = async (e) => {
     e.preventDefault()
-    if (!proofTask) return
+    if (!proofTask || submittingProof) return
     const finishedId = proofTask.id
+
+    if (isLive) {
+      if (!proofPhotoFile) {
+        showToast('Please select an after photo before submitting.')
+        return
+      }
+      setSubmittingProof(true)
+      try {
+        await submitTicketProof(proofTask.numericId ?? proofTask.id, {
+          photo: proofPhotoFile,
+          lat: proofTask.coords?.lat,
+          lng: proofTask.coords?.lng,
+          notes: proofNotes.trim() || undefined,
+        })
+      } catch (err) {
+        showToast(err.message || 'Could not upload proof.')
+        setSubmittingProof(false)
+        return
+      } finally {
+        setSubmittingProof(false)
+      }
+    }
+
     setTasks((prev) => {
       const next = prev.map((t) =>
-        t.id === finishedId ? { ...t, status: 'Completed', slaAtRisk: false } : t
+        t.id === finishedId
+          ? { ...t, status: isLive ? 'Awaiting verification' : 'Completed', slaAtRisk: false }
+          : t
       )
       const stillWorking = next.some((t) => t.status === 'In progress')
       const nextDuty = stillWorking ? 'On task' : 'Available'
@@ -155,7 +192,8 @@ export default function MyTasks() {
     })
     setCompletedToday((c) => c + 1)
     setProofTask(null)
-    showToast(`Completion proof uploaded for ${finishedId}. Marked completed!`)
+    setProofPhotoFile(null)
+    showToast(`Completion proof uploaded for ${finishedId}. Sent for verification!`)
   }
 
   return (
