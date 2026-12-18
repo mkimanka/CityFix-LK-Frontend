@@ -6,7 +6,8 @@ import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
 import { DEPARTMENTS } from '../../data/departments.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
 import TicketComments from '../../components/TicketComments.jsx'
-import { fetchTicketById } from '../../api/tickets.js'
+import { assignTicket, fetchTicketById, transferTicket } from '../../api/tickets.js'
+import { fetchCrews } from '../../api/crews.js'
 import { assetUrl } from '../../api/client.js'
 
 function formatEventTime(iso) {
@@ -97,21 +98,53 @@ export default function TicketDetail() {
     return findOfficeTicketById(id, activeDept)
   }, [id, activeDept])
 
-  const deptCrews = useMemo(() => {
+  const fallbackCrews = useMemo(() => {
     const data = DEPARTMENT_CREWS_DATA[activeDept] || DEPARTMENT_CREWS_DATA.RDA
-    return data.engineers.map((e) => `Crew ${e.crew}, ${e.name} (${e.status})`)
+    return data.engineers.map((e) => ({
+      value: `Crew ${e.crew}, ${e.name} (${e.status})`,
+      label: `Crew ${e.crew}, ${e.name} (${e.status})`,
+      engineerId: null,
+      crewId: null,
+    }))
   }, [activeDept])
 
+  const [deptCrews, setDeptCrews] = useState(fallbackCrews)
+  const [dispatching, setDispatching] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchCrews(user?.role === 'admin' ? activeDept : undefined)
+      .then((rows) => {
+        if (cancelled) return
+        const list = []
+        for (const c of Array.isArray(rows) ? rows : []) {
+          for (const eng of c.engineers || []) {
+            const label = `Crew ${c.code}, ${eng.name} (${eng.status})`
+            list.push({ value: eng.id, label, engineerId: eng.id, crewId: c.id })
+          }
+        }
+        setDeptCrews(list.length > 0 ? list : fallbackCrews)
+      })
+      .catch(() => {
+        if (!cancelled) setDeptCrews(fallbackCrews)
+      })
+    return () => { cancelled = true }
+  }, [fallbackCrews, activeDept, user?.role])
+
   const transferTargets = useMemo(() => {
-    return DEPARTMENTS.filter((d) => d.id !== activeDept).map((d) => d.office)
+    return DEPARTMENTS.filter((d) => d.id !== activeDept).map((d) => ({
+      id: d.id,
+      label: d.office,
+    }))
   }, [activeDept])
 
   const [ticket, setTicket] = useState(initialTicket)
   const [loadingTicket, setLoadingTicket] = useState(true)
   const [isLive, setIsLive] = useState(false)
-  const [selectedCrew, setSelectedCrew] = useState(() => deptCrews[0] || '')
-  const [transferDept, setTransferDept] = useState(() => transferTargets[0] || 'NWSDB Colombo Region')
+  const [selectedCrew, setSelectedCrew] = useState(() => fallbackCrews[0]?.value || '')
+  const [transferDept, setTransferDept] = useState(() => transferTargets[0]?.id || 'NWSDB')
   const [transferReason, setTransferReason] = useState('')
+  const [transferring, setTransferring] = useState(false)
   const [toastMsg, setToastMsg] = useState(null)
 
   // Priority change modal
@@ -148,8 +181,8 @@ export default function TicketDetail() {
   }, [id, initialTicket])
 
   useEffect(() => {
-    setSelectedCrew(deptCrews[0] || '')
-    setTransferDept(transferTargets[0] || 'NWSDB Colombo Region')
+    setSelectedCrew(deptCrews[0]?.value || '')
+    setTransferDept(transferTargets[0]?.id || 'NWSDB')
   }, [deptCrews, transferTargets])
 
   const showToast = (msg) => {
@@ -157,23 +190,47 @@ export default function TicketDetail() {
     setTimeout(() => setToastMsg(null), 3500)
   }
 
-  // Handle Dispatch to Crew
-  const handleDispatch = () => {
+  // Handle Dispatch to Crew (PATCH /api/tickets/:id/assign)
+  const handleDispatch = async () => {
+    const chosen = deptCrews.find((c) => c.value === selectedCrew) || deptCrews[0]
+    if (!chosen) return
+    const displayName = chosen.label.split('(')[0].trim()
+
+    if (isLive && chosen.engineerId) {
+      setDispatching(true)
+      try {
+        await assignTicket(ticket.numericId ?? ticket.id, {
+          engineerId: chosen.engineerId,
+          crewId: chosen.crewId,
+        })
+        const refreshed = await fetchTicketById(ticket.numericId ?? ticket.id)
+        const mapped = mapApiTicketDetail(refreshed)
+        setTicket(mapped)
+        setTimeline(mapped.timeline)
+        showToast(`Ticket ${mapped.id} dispatched to ${displayName}`)
+      } catch (err) {
+        showToast(err.message || 'Could not assign ticket.')
+      } finally {
+        setDispatching(false)
+      }
+      return
+    }
+
     setTicket((prev) => ({
       ...prev,
       status: 'Assigned',
-      assignedCrew: selectedCrew,
+      assignedCrew: chosen.label,
     }))
 
     const newEntry = {
       id: Date.now(),
       dotColor: '#0f766e',
-      title: `Assigned to ${selectedCrew.split('(')[0].trim()} · Just now`,
+      title: `Assigned to ${displayName} · Just now`,
       subtext: 'Dispatch order sent to field engineer',
     }
 
     setTimeline((prev) => [newEntry, ...prev])
-    showToast(`Ticket ${ticket.id} dispatched to ${selectedCrew.split('(')[0].trim()}`)
+    showToast(`Ticket ${ticket.id} dispatched to ${displayName}`)
   }
 
   // Handle Priority Change
@@ -195,9 +252,34 @@ export default function TicketDetail() {
     showToast(`Priority updated to ${tempPriority}`)
   }
 
-  // Handle Transfer Ticket
-  const handleTransfer = (e) => {
+  // Handle Transfer Ticket (POST /api/tickets/:id/transfer)
+  const handleTransfer = async (e) => {
     e.preventDefault()
+    if (transferring) return
+    const targetObj = transferTargets.find((t) => t.id === transferDept) || transferTargets[0]
+    const targetLabel = targetObj?.label || transferDept
+
+    if (isLive) {
+      setTransferring(true)
+      try {
+        await transferTicket(ticket.numericId ?? ticket.id, {
+          toDept: transferDept,
+          reason: transferReason.trim() || undefined,
+        })
+        const refreshed = await fetchTicketById(ticket.numericId ?? ticket.id)
+        const mapped = mapApiTicketDetail(refreshed)
+        setTicket(mapped)
+        setTimeline(mapped.timeline)
+        setTransferReason('')
+        showToast(`Transfer request sent to ${targetLabel}`)
+      } catch (err) {
+        showToast(err.message || 'Could not request transfer.')
+      } finally {
+        setTransferring(false)
+      }
+      return
+    }
+
     setTicket((prev) => ({
       ...prev,
       status: 'Transferred',
@@ -206,12 +288,12 @@ export default function TicketDetail() {
     const newEntry = {
       id: Date.now(),
       dotColor: '#d97706',
-      title: `Transferred to ${transferDept} · Just now`,
+      title: `Transferred to ${targetLabel} · Just now`,
       subtext: transferReason ? `Reason: ${transferReason}` : 'Transferred to external authority',
     }
 
     setTimeline((prev) => [newEntry, ...prev])
-    showToast(`Ticket ${ticket.id} transferred to ${transferDept}`)
+    showToast(`Ticket ${ticket.id} transferred to ${targetLabel}`)
   }
 
   return (
@@ -421,8 +503,8 @@ export default function TicketDetail() {
                   className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/30 cursor-pointer shadow-2xs"
                 >
                   {deptCrews.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                    <option key={c.value} value={c.value}>
+                      {c.label}
                     </option>
                   ))}
                 </select>
@@ -432,10 +514,11 @@ export default function TicketDetail() {
               <div className="flex items-center gap-2.5 pt-1">
                 <button
                   type="button"
+                  disabled={dispatching}
                   onClick={handleDispatch}
-                  className="flex-1 py-2.5 px-5 bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold rounded-xl text-xs sm:text-sm transition shadow-xs text-center cursor-pointer"
+                  className="flex-1 py-2.5 px-5 bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-60 text-white font-semibold rounded-xl text-xs sm:text-sm transition shadow-xs text-center cursor-pointer"
                 >
-                  Dispatch
+                  {dispatching ? 'Dispatching...' : 'Dispatch'}
                 </button>
                 <button
                   type="button"
@@ -467,9 +550,9 @@ export default function TicketDetail() {
                   onChange={(e) => setTransferDept(e.target.value)}
                   className="w-full border border-amber-300 rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-medium bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500/30 cursor-pointer shadow-2xs"
                 >
-                  {transferTargets.map((office) => (
-                    <option key={office} value={office}>
-                      {office}
+                  {transferTargets.map((target) => (
+                    <option key={target.id} value={target.id}>
+                      {target.label}
                     </option>
                   ))}
                 </select>
@@ -490,9 +573,10 @@ export default function TicketDetail() {
 
               <button
                 type="submit"
-                className="w-full py-2.5 px-4 bg-[#92400e] hover:bg-[#78350f] text-white font-semibold rounded-xl text-xs sm:text-sm transition shadow-xs cursor-pointer mt-1"
+                disabled={transferring}
+                className="w-full py-2.5 px-4 bg-[#92400e] hover:bg-[#78350f] disabled:opacity-60 text-white font-semibold rounded-xl text-xs sm:text-sm transition shadow-xs cursor-pointer mt-1"
               >
-                Transfer ticket
+                {transferring ? 'Requesting transfer...' : 'Transfer ticket'}
               </button>
             </form>
           </div>

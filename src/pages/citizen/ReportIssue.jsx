@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css'
 import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { createTicket, fetchNearbyTickets, upvoteTicket } from '../../api/tickets.js'
+import { formatAccuracy, getAccuratePosition, searchSriLankaPlace } from '../../utils/geolocation.js'
 
 async function dataUrlToFile(dataUrl, filename = 'capture.jpg') {
   const res = await fetch(dataUrl)
@@ -271,6 +272,12 @@ export default function ReportIssue() {
   const [locationAddress, setLocationAddress] = useState(
     'Pannipitiya Rd, Sri Jayawardenepura Kotte'
   )
+  const [gpsAccuracy, setGpsAccuracy] = useState(null)
+  const [gpsNotice, setGpsNotice] = useState('')
+  const [locatingGps, setLocatingGps] = useState(false)
+  const [placeQuery, setPlaceQuery] = useState('')
+  const [placeResults, setPlaceResults] = useState([])
+  const [searchingPlace, setSearchingPlace] = useState(false)
   const [isLookingUpAddress, setIsLookingUpAddress] = useState(false)
   const [panTrigger, setPanTrigger] = useState(0)
   const geocodeAbortRef = useRef(null)
@@ -369,26 +376,59 @@ export default function ReportIssue() {
     }
   }
 
-  const updatePinCoords = (lat, lng, shouldPan = false) => {
-    const roundedLat = Number(lat.toFixed(4))
-    const roundedLng = Number(lng.toFixed(4))
+  const updatePinCoords = (lat, lng, shouldPan = false, manual = true) => {
+    const roundedLat = Number(lat.toFixed(5))
+    const roundedLng = Number(lng.toFixed(5))
     setGpsCoords({ lat: roundedLat, lng: roundedLng })
+    if (manual) {
+      setGpsAccuracy(null)
+      setGpsNotice('')
+    }
     if (shouldPan) setPanTrigger((n) => n + 1)
     reverseGeocode(roundedLat, roundedLng)
   }
 
-  const handleUseCurrentLocation = () => {
-    if (!navigator.geolocation) return
+  const handleUseCurrentLocation = async () => {
+    if (locatingGps) return
+    setGpsNotice('')
+    setLocatingGps(true)
     setIsLookingUpAddress(true)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        updatePinCoords(pos.coords.latitude, pos.coords.longitude, true)
-      },
-      () => {
-        setIsLookingUpAddress(false)
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    )
+    try {
+      const pos = await getAccuratePosition({ desiredAccuracyM: 35, maxWaitMs: 4000 })
+      setGpsAccuracy(pos.accuracy)
+      updatePinCoords(pos.lat, pos.lng, true, false)
+      if (pos.accuracy > 150) {
+        setGpsNotice(
+          `Browser location is approximate (${formatAccuracy(pos.accuracy)} — laptop/desktop Wi-Fi/IP estimate). Search your road above or click the map to pin the exact spot.`
+        )
+      }
+    } catch (err) {
+      setIsLookingUpAddress(false)
+      setGpsNotice(err.message || 'Could not detect GPS location.')
+    } finally {
+      setLocatingGps(false)
+    }
+  }
+
+  const handlePlaceSearch = async () => {
+    const q = placeQuery.trim()
+    if (!q || searchingPlace) return
+    setSearchingPlace(true)
+    setGpsNotice('')
+    try {
+      const results = await searchSriLankaPlace(q)
+      setPlaceResults(results)
+      if (results.length === 0) {
+        setGpsNotice(`No places found for "${q}" in Sri Lanka.`)
+      } else if (results.length === 1) {
+        updatePinCoords(results[0].lat, results[0].lng, true, true)
+        setPlaceResults([])
+      }
+    } catch {
+      setGpsNotice('Place search failed. Try clicking directly on the map.')
+    } finally {
+      setSearchingPlace(false)
+    }
   }
 
   const handleUpvoteExisting = async () => {
@@ -671,6 +711,50 @@ export default function ReportIssue() {
               )}
             </div>
 
+            {/* Search Road / Town Bar */}
+            <div className="mb-3 relative">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={placeQuery}
+                  onChange={(e) => setPlaceQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      handlePlaceSearch()
+                    }
+                  }}
+                  placeholder="Search road or town (e.g., Malabe, Nugegoda)"
+                  className="flex-1 min-w-0 h-9 rounded-xl border border-slate-200 px-3 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25 focus:border-[#0f766e]"
+                />
+                <button
+                  type="button"
+                  disabled={searchingPlace || !placeQuery.trim()}
+                  onClick={handlePlaceSearch}
+                  className="h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                >
+                  {searchingPlace ? '...' : 'Find'}
+                </button>
+              </div>
+              {placeResults.length > 0 && (
+                <div className="mt-1.5 rounded-xl border border-slate-200 bg-white shadow-md divide-y divide-slate-100 max-h-40 overflow-y-auto">
+                  {placeResults.map((res, idx) => (
+                    <button
+                      key={`${res.lat}-${res.lng}-${idx}`}
+                      type="button"
+                      onClick={() => {
+                        updatePinCoords(res.lat, res.lng, true, true)
+                        setPlaceResults([])
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs text-slate-700 hover:bg-teal-50/70 hover:text-[#0f766e] transition-colors cursor-pointer"
+                    >
+                      {res.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Interactive Leaflet Pin Picker Map */}
             <div
               className={`w-full h-[200px] sm:h-[220px] rounded-xl overflow-hidden bg-slate-100 relative isolate z-0 select-none border ${
@@ -683,9 +767,9 @@ export default function ReportIssue() {
               <MapContainer
                 center={[gpsCoords.lat, gpsCoords.lng]}
                 zoom={16}
-                minZoom={12}
+                minZoom={9}
                 maxZoom={18}
-                scrollWheelZoom={false}
+                scrollWheelZoom={true}
                 style={{ height: '100%', width: '100%' }}
               >
                 <TileLayer
@@ -697,7 +781,7 @@ export default function ReportIssue() {
                   lng={gpsCoords.lng}
                   panTrigger={panTrigger}
                 />
-                <LocationClickHandler onPick={updatePinCoords} />
+                <LocationClickHandler onPick={(lat, lng) => updatePinCoords(lat, lng, false, true)} />
                 <CircleMarker
                   center={[gpsCoords.lat, gpsCoords.lng]}
                   radius={20}
@@ -730,9 +814,19 @@ export default function ReportIssue() {
                 </span>
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
-                <span>{`${gpsCoords.lat.toFixed(4)} N, ${gpsCoords.lng.toFixed(4)} E · GPS accurate to 8 m`}</span>
+                <span>
+                  {`${gpsCoords.lat.toFixed(5)} N, ${gpsCoords.lng.toFixed(5)} E · ${
+                    gpsAccuracy ? `GPS ${formatAccuracy(gpsAccuracy)}` : 'Click map to fine-tune pin'
+                  }`}
+                </span>
               </div>
             </div>
+
+            {gpsNotice && (
+              <div className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800 leading-relaxed">
+                {gpsNotice}
+              </div>
+            )}
 
             <div className="mt-3.5 flex flex-wrap items-center gap-4">
               <button
@@ -744,10 +838,11 @@ export default function ReportIssue() {
               </button>
               <button
                 type="button"
+                disabled={locatingGps}
                 onClick={handleUseCurrentLocation}
-                className="text-xs sm:text-[13px] font-semibold text-slate-600 hover:text-slate-900 hover:underline transition-colors"
+                className="text-xs sm:text-[13px] font-semibold text-slate-600 hover:text-slate-900 hover:underline disabled:opacity-50 transition-colors cursor-pointer"
               >
-                Use my GPS
+                {locatingGps ? 'Detecting GPS...' : 'Use my GPS'}
               </button>
             </div>
           </section>

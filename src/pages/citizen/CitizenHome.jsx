@@ -5,6 +5,7 @@ import NearbyIssuesMap from '../../components/NearbyIssuesMap.jsx'
 import TicketComments from '../../components/TicketComments.jsx'
 import { fetchNearbyTickets, fetchTicketById, upvoteTicket } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
+import { formatAccuracy, getAccuratePosition } from '../../utils/geolocation.js'
 import {
   CITIZEN_CATEGORIES,
   SORT_OPTIONS,
@@ -93,6 +94,7 @@ export default function CitizenHome() {
   const t = CITIZEN_I18N[lang] || CITIZEN_I18N.en
 
   const [userCoords, setUserCoords] = useState(DEFAULT_COORDS)
+  const [gpsNotice, setGpsNotice] = useState('')
   const [issues, setIssues] = useState([])
   const [loadingNearby, setLoadingNearby] = useState(true)
   const [usingLiveData, setUsingLiveData] = useState(false)
@@ -151,20 +153,23 @@ export default function CitizenHome() {
     return () => { cancelled = true }
   }, [userCoords[0], userCoords[1], currentRadius.value])
 
-  const handleUseMyGps = () => {
-    if (!navigator.geolocation) return
+  const handleUseMyGps = async () => {
+    if (locating) return
+    setGpsNotice('')
     setLocating(true)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setUserCoords([
-          Number(pos.coords.latitude.toFixed(5)),
-          Number(pos.coords.longitude.toFixed(5)),
-        ])
-        setLocating(false)
-      },
-      () => setLocating(false),
-      { enableHighAccuracy: true, timeout: 8000 }
-    )
+    try {
+      const pos = await getAccuratePosition({ desiredAccuracyM: 50, maxWaitMs: 4000 })
+      setUserCoords([pos.lat, pos.lng])
+      if (pos.accuracy > 200) {
+        setGpsNotice(
+          `Desktop/Wi-Fi location is approximate (${formatAccuracy(pos.accuracy)}). Click anywhere on the map to set your exact location.`
+        )
+      }
+    } catch (err) {
+      setGpsNotice(err.message || 'Could not detect GPS location.')
+    } finally {
+      setLocating(false)
+    }
   }
 
   const firstName = useMemo(() => {
@@ -366,9 +371,28 @@ export default function CitizenHome() {
           </div>
 
           {/* Interactive Street Map */}
+          {gpsNotice && (
+            <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 flex items-center justify-between gap-2">
+              <span>{gpsNotice}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setUserCoords(DEFAULT_COORDS)
+                  setGpsNotice('')
+                }}
+                className="font-bold text-amber-900 hover:underline shrink-0 cursor-pointer"
+              >
+                Reset
+              </button>
+            </div>
+          )}
           <NearbyIssuesMap
             issues={filteredIssues}
             center={userCoords}
+            onMoveCenter={(coords) => {
+              setUserCoords(coords)
+              setGpsNotice('')
+            }}
             selectedIssueId={selectedIssue?.id}
             hoveredIssueId={hoveredIssueId}
             onSelectIssue={(issue) => setSelectedIssue(issue)}

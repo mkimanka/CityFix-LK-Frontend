@@ -3,7 +3,8 @@ import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-rout
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENT_TICKETS } from '../../data/officeTicketsData.js'
 import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
-import { fetchTickets } from '../../api/tickets.js'
+import { assignTicket, fetchTickets } from '../../api/tickets.js'
+import { fetchCrews } from '../../api/crews.js'
 import { assetUrl } from '../../api/client.js'
 
 function formatRelative(iso) {
@@ -86,13 +87,41 @@ export default function OfficeTickets() {
     return DEPARTMENT_TICKETS[activeDept] || DEPARTMENT_TICKETS.RDA
   }, [activeDept])
 
-  const deptCrews = useMemo(() => {
+  const fallbackCrews = useMemo(() => {
     const data = DEPARTMENT_CREWS_DATA[activeDept] || DEPARTMENT_CREWS_DATA.RDA
     return data.engineers.map((e) => ({
       value: `Crew ${e.crew}, ${e.name}`,
       label: `Crew ${e.crew} · ${e.name} (${e.status} · ${e.tasks} tasks)`,
+      engineerId: null,
+      crewId: null,
     }))
   }, [activeDept])
+
+  const [deptCrews, setDeptCrews] = useState(fallbackCrews)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchCrews(user?.role === 'admin' ? activeDept : undefined)
+      .then((rows) => {
+        if (cancelled) return
+        const options = []
+        for (const c of Array.isArray(rows) ? rows : []) {
+          for (const eng of c.engineers || []) {
+            options.push({
+              value: `Crew ${c.code}, ${eng.name}`,
+              label: `Crew ${c.code} · ${eng.name} (${eng.status} · ${eng.openTasks ?? 0} tasks)`,
+              engineerId: eng.id,
+              crewId: c.id,
+            })
+          }
+        }
+        setDeptCrews(options.length > 0 ? options : fallbackCrews)
+      })
+      .catch(() => {
+        if (!cancelled) setDeptCrews(fallbackCrews)
+      })
+    return () => { cancelled = true }
+  }, [fallbackCrews, activeDept, user?.role])
 
   const searchQuery = (searchParams.get('q') || '').trim()
 
@@ -149,6 +178,7 @@ export default function OfficeTickets() {
   const [assignModalOpen, setAssignModalOpen] = useState(false)
   const [selectedCrew, setSelectedCrew] = useState(() => deptCrews[0]?.value || 'Crew A, Kotte')
   const [assignNotes, setAssignNotes] = useState('')
+  const [assigning, setAssigning] = useState(false)
   const [toastMsg, setToastMsg] = useState(null)
 
   useEffect(() => {
@@ -254,9 +284,35 @@ export default function OfficeTickets() {
     })
   }
 
-  const handleConfirmAssign = (e) => {
+  const handleConfirmAssign = async (e) => {
     e.preventDefault()
-    const count = selectedIds.size
+    const ids = Array.from(selectedIds)
+    const count = ids.length
+    if (!count || assigning) return
+
+    const chosen = deptCrews.find((c) => c.value === selectedCrew) || deptCrews[0]
+    if (isLive && chosen?.engineerId) {
+      setAssigning(true)
+      try {
+        const updatedRows = await Promise.all(
+          ids.map((tid) =>
+            assignTicket(tid, { engineerId: chosen.engineerId, crewId: chosen.crewId })
+          )
+        )
+        const byCode = new Map(updatedRows.map((r) => [r.code || `CF-${1000 + Number(r.id)}`, mapOfficeApiTicket(r)]))
+        setTickets((prev) => prev.map((t) => byCode.get(t.id) || t))
+        setSelectedIds(new Set())
+        setAssignModalOpen(false)
+        setAssignNotes('')
+        showToast(`Assigned ${count} ticket${count > 1 ? 's' : ''} to ${chosen.value} successfully.`)
+      } catch (err) {
+        showToast(err.message || 'Could not assign selected ticket(s).')
+      } finally {
+        setAssigning(false)
+      }
+      return
+    }
+
     setTickets((prev) =>
       prev.map((t) =>
         selectedIds.has(t.id) ? { ...t, status: 'Assigned', assignedCrew: selectedCrew } : t
@@ -754,9 +810,10 @@ export default function OfficeTickets() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-semibold text-white bg-[#0f766e] hover:bg-[#115e59] rounded-xl transition shadow-xs"
+                  disabled={assigning}
+                  className="px-5 py-2 text-xs font-semibold text-white bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-60 rounded-xl transition shadow-xs"
                 >
-                  Confirm Assignment
+                  {assigning ? 'Assigning...' : 'Confirm Assignment'}
                 </button>
               </div>
             </form>

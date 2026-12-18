@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { DEPARTMENT_VERIFICATIONS } from '../../data/officeWorkflowData.js'
+import { fetchTicketById, fetchTickets, verifyTicket } from '../../api/tickets.js'
+import { assetUrl } from '../../api/client.js'
 
 const STATUS_BADGE = {
   'Awaiting verification': 'bg-amber-100 text-amber-800',
@@ -9,21 +11,91 @@ const STATUS_BADGE = {
   'Rework requested': 'bg-red-100 text-red-700',
 }
 
+function formatTime(iso) {
+  if (!iso) return 'Recently'
+  return new Date(iso).toLocaleString('en-LK', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
+function mapVerificationItem(detail) {
+  const proofs = Array.isArray(detail.proofs) ? detail.proofs : []
+  const latestProof = proofs[proofs.length - 1]
+  const photos = Array.isArray(detail.photos) ? detail.photos : []
+  const beforePhoto = assetUrl(
+    detail.photo || photos.find((p) => p.kind === 'report' || p.kind === 'before')?.url
+  )
+  const afterPhoto = assetUrl(
+    latestProof?.photo_url || photos.find((p) => p.kind === 'after')?.url
+  )
+  const status =
+    detail.status === 'Resolved'
+      ? 'Verified'
+      : detail.status === 'Awaiting verification'
+        ? 'Awaiting verification'
+        : 'Rework requested'
+
+  return {
+    id: detail.code || `CF-${1000 + Number(detail.id)}`,
+    numericId: detail.id,
+    title: detail.title,
+    category: detail.category,
+    submittedAt: formatTime(latestProof?.created_at || detail.resolved_at || detail.created_at),
+    location: detail.address || detail.ward || 'Western Province',
+    coords: `${Number(detail.lat).toFixed(4)} N, ${Number(detail.lng).toFixed(4)} E`,
+    engineer: latestProof?.engineer || detail.engineer_name || 'Field engineer',
+    crew: detail.crew_code ? `Crew ${detail.crew_code}` : detail.department_id,
+    status,
+    gpsOk: latestProof ? Boolean(latestProof.gps_ok) : true,
+    beforePhotoUrl: beforePhoto,
+    afterPhotoUrl: afterPhoto,
+    materials: detail.office || detail.department_id,
+    workNotes: latestProof?.notes || detail.description || 'Completion proof submitted.',
+  }
+}
+
 export default function OfficeVerification() {
   const { user } = useAuth()
   const outletCtx = useOutletContext() || {}
   const activeDept = outletCtx.dept || user?.dept || 'RDA'
 
-  const [items, setItems] = useState(
-    () => DEPARTMENT_VERIFICATIONS[activeDept] || DEPARTMENT_VERIFICATIONS.RDA
-  )
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [isLive, setIsLive] = useState(false)
+  const [busyId, setBusyId] = useState(null)
   const [filter, setFilter] = useState('Awaiting verification') // 'All' | 'Awaiting verification' | 'Verified'
   const [reworkItem, setReworkItem] = useState(null)
   const [reworkReason, setReworkReason] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
 
   useEffect(() => {
-    setItems(DEPARTMENT_VERIFICATIONS[activeDept] || DEPARTMENT_VERIFICATIONS.RDA)
+    let cancelled = false
+    setLoading(true)
+    fetchTickets()
+      .then(async (rows) => {
+        if (cancelled) return
+        const candidates = (Array.isArray(rows) ? rows : []).filter(
+          (r) => r.status === 'Awaiting verification' || r.status === 'Resolved'
+        )
+        const details = await Promise.all(
+          candidates.map((r) => fetchTicketById(r.id).catch(() => r))
+        )
+        if (cancelled) return
+        setItems(details.map(mapVerificationItem))
+        setIsLive(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setItems(DEPARTMENT_VERIFICATIONS[activeDept] || DEPARTMENT_VERIFICATIONS.RDA)
+        setIsLive(false)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => { cancelled = true }
   }, [activeDept])
 
   const showToast = (msg) => {
@@ -37,33 +109,59 @@ export default function OfficeVerification() {
   const visibleItems =
     filter === 'All' ? items : items.filter((i) => i.status === filter)
 
-  const handleApprove = (id) => {
+  const handleApprove = async (item) => {
+    if (busyId) return
+    if (isLive) {
+      setBusyId(item.id)
+      try {
+        await verifyTicket(item.numericId ?? item.id, { approve: true })
+      } catch (err) {
+        showToast(err.message || 'Could not verify proof.')
+        setBusyId(null)
+        return
+      } finally {
+        setBusyId(null)
+      }
+    }
     setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: 'Verified' } : item))
+      prev.map((row) => (row.id === item.id ? { ...row, status: 'Verified' } : row))
     )
-    showToast(`Proof verified for ${id}. Citizen notified of resolution.`)
+    showToast(`Proof verified for ${item.id}. Ticket resolved & citizen notified.`)
   }
 
-  const handleConfirmRework = (e) => {
+  const handleConfirmRework = async (e) => {
     e.preventDefault()
-    if (!reworkItem) return
-    const targetId = reworkItem.id
+    if (!reworkItem || !reworkReason.trim() || busyId) return
+    const target = reworkItem
+    const reason = reworkReason.trim()
+
+    if (isLive) {
+      setBusyId(target.id)
+      try {
+        await verifyTicket(target.numericId ?? target.id, { approve: false, reason })
+      } catch (err) {
+        showToast(err.message || 'Could not reject proof.')
+        setBusyId(null)
+        return
+      } finally {
+        setBusyId(null)
+      }
+    }
+
     setItems((prev) =>
       prev.map((item) =>
-        item.id === targetId
+        item.id === target.id
           ? {
               ...item,
               status: 'Rework requested',
-              workNotes: reworkReason.trim()
-                ? `${item.workNotes} (Admin note: ${reworkReason.trim()})`
-                : item.workNotes,
+              workNotes: `${item.workNotes} (Admin note: ${reason})`,
             }
           : item
       )
     )
     setReworkItem(null)
     setReworkReason('')
-    showToast(`Rework requested for ${targetId}. Sent back to field crew.`)
+    showToast(`Rework requested for ${target.id}. Sent back to field crew.`)
   }
 
   return (
@@ -78,9 +176,17 @@ export default function OfficeVerification() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            Proof verification
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              Proof verification
+            </h1>
+            {isLive && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             Review before &amp; after photos, GPS stamps, and engineer notes before closing tickets.
           </p>
@@ -114,7 +220,11 @@ export default function OfficeVerification() {
       </div>
 
       {/* Verification Cards */}
-      {visibleItems.length === 0 ? (
+      {loading ? (
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-10 text-center text-sm text-slate-500">
+          Loading proof submissions...
+        </div>
+      ) : visibleItems.length === 0 ? (
         <div className="bg-white border border-slate-200/90 rounded-2xl p-10 text-center text-sm text-slate-500">
           No proof submissions in this view.
         </div>
@@ -153,20 +263,57 @@ export default function OfficeVerification() {
 
               {/* Before / After Comparison */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-                <div className="rounded-xl border border-slate-200/80 bg-slate-100 h-40 flex flex-col items-center justify-center text-xs text-slate-600 p-3">
-                  <span className="font-bold text-slate-800">Before photo</span>
-                  <span className="text-[11px] text-slate-500 mt-1">Citizen report evidence</span>
-                </div>
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 h-40 flex flex-col items-center justify-center text-xs text-emerald-900 p-3">
-                  <span className="font-bold">After photo (GPS verified)</span>
-                  <span className="text-[11px] text-emerald-700 mt-1">{item.coords}</span>
-                </div>
+                {item.beforePhotoUrl ? (
+                  <div className="relative rounded-xl overflow-hidden border border-slate-200/80 h-44 bg-slate-100">
+                    <img
+                      src={item.beforePhotoUrl}
+                      alt="Before report"
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute top-2 left-2 bg-slate-900/75 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-md">
+                      Before photo
+                    </span>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-100 h-44 flex flex-col items-center justify-center text-xs text-slate-600 p-3">
+                    <span className="font-bold text-slate-800">Before photo</span>
+                    <span className="text-[11px] text-slate-500 mt-1">Citizen report evidence</span>
+                  </div>
+                )}
+
+                {item.afterPhotoUrl ? (
+                  <div
+                    className={`relative rounded-xl overflow-hidden border h-44 bg-slate-100 ${
+                      item.gpsOk ? 'border-emerald-300' : 'border-amber-300'
+                    }`}
+                  >
+                    <img
+                      src={item.afterPhotoUrl}
+                      alt="After completion proof"
+                      className="w-full h-full object-cover"
+                    />
+                    <span
+                      className={`absolute top-2 left-2 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-md ${
+                        item.gpsOk ? 'bg-emerald-700/90' : 'bg-amber-700/90'
+                      }`}
+                    >
+                      {item.gpsOk ? 'After photo · GPS verified' : 'After photo · GPS >100 m'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 h-44 flex flex-col items-center justify-center text-xs text-emerald-900 p-3">
+                    <span className="font-bold">
+                      {item.gpsOk ? 'After photo (GPS verified)' : 'After photo (GPS flagged)'}
+                    </span>
+                    <span className="text-[11px] text-emerald-700 mt-1">{item.coords}</span>
+                  </div>
+                )}
               </div>
 
               {/* Engineer Notes */}
               <div className="bg-slate-50 border border-slate-100 rounded-xl p-3.5 text-xs text-slate-700 space-y-1 mb-4">
                 <div>
-                  <span className="font-semibold text-slate-900">Materials: </span>
+                  <span className="font-semibold text-slate-900">Office / Materials: </span>
                   {item.materials}
                 </div>
                 <div>
@@ -188,17 +335,19 @@ export default function OfficeVerification() {
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"
+                      disabled={busyId === item.id}
                       onClick={() => setReworkItem(item)}
-                      className="h-9 px-4 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition-colors"
+                      className="h-9 px-4 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer"
                     >
                       Request rework
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleApprove(item.id)}
-                      className="h-9 px-4 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-semibold shadow-2xs transition-colors"
+                      disabled={busyId === item.id}
+                      onClick={() => handleApprove(item)}
+                      className="h-9 px-4 rounded-xl bg-[#0f766e] hover:bg-[#115e59] disabled:opacity-50 text-white text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
                     >
-                      Approve &amp; verify
+                      {busyId === item.id ? 'Verifying...' : 'Approve & verify'}
                     </button>
                   </div>
                 )}
@@ -236,9 +385,10 @@ export default function OfficeVerification() {
             <div className="flex gap-2.5 mt-4">
               <button
                 type="submit"
-                className="flex-1 h-10 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold transition-colors"
+                disabled={busyId === reworkItem.id}
+                className="flex-1 h-10 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
-                Send back to crew
+                {busyId === reworkItem.id ? 'Sending...' : 'Send back to crew'}
               </button>
               <button
                 type="button"
