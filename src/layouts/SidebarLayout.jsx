@@ -13,6 +13,7 @@ import {
   formatNotifTime,
   markAllNotificationsRead,
 } from '../api/notifications.js'
+import { useSocketEvent } from '../context/SocketContext.jsx'
 
 function SidebarIcon({ path }) {
   const common = {
@@ -248,6 +249,31 @@ export default function SidebarLayout({ links, dark = false, title }) {
     const id = setInterval(loadNotifications, 30000)
     return () => clearInterval(id)
   }, [user?.id, dark])
+
+  // WS-1: live push notification into Office & Super Admin bell
+  useSocketEvent('notification', (n) => {
+    if (!n) return
+    const item = {
+      id: n.id ?? `ws-${Date.now()}`,
+      ticketId: n.ticket_id,
+      text: n.title || 'New alert',
+      body: n.body || '',
+      unread: !n.read,
+      time: formatNotifTime(n.created_at || new Date().toISOString()),
+      to: n.ticket_id
+        ? dark
+          ? '/admin/escalations'
+          : `/office/tickets/${n.ticket_id}`
+        : dark
+          ? '/admin/broadcasts'
+          : '/office/tickets',
+    }
+    setNotifications((prev) => {
+      if (prev.some((p) => p.id === item.id)) return prev
+      return [item, ...prev]
+    })
+    setIsLiveNotifs(true)
+  })
 
   const pendingVerifCount = (
     DEPARTMENT_VERIFICATIONS[currentDeptId] || DEPARTMENT_VERIFICATIONS.RDA

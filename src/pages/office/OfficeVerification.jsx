@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useSocketEvent } from '../../context/SocketContext.jsx'
 import { DEPARTMENT_VERIFICATIONS } from '../../data/officeWorkflowData.js'
 import { fetchTicketById, fetchTickets, verifyTicket } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
@@ -71,32 +72,36 @@ export default function OfficeVerification() {
   const [reworkReason, setReworkReason] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
 
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
+  const loadVerifications = useCallback((silent = false) => {
+    if (!silent) setLoading(true)
     fetchTickets()
       .then(async (rows) => {
-        if (cancelled) return
         const candidates = (Array.isArray(rows) ? rows : []).filter(
           (r) => r.status === 'Awaiting verification' || r.status === 'Resolved'
         )
         const details = await Promise.all(
           candidates.map((r) => fetchTicketById(r.id).catch(() => r))
         )
-        if (cancelled) return
         setItems(details.map(mapVerificationItem))
         setIsLive(true)
       })
       .catch(() => {
-        if (cancelled) return
-        setItems(DEPARTMENT_VERIFICATIONS[activeDept] || DEPARTMENT_VERIFICATIONS.RDA)
-        setIsLive(false)
+        if (!silent) {
+          setItems(DEPARTMENT_VERIFICATIONS[activeDept] || DEPARTMENT_VERIFICATIONS.RDA)
+          setIsLive(false)
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (!silent) setLoading(false)
       })
-    return () => { cancelled = true }
   }, [activeDept])
+
+  useEffect(() => {
+    loadVerifications(false)
+  }, [loadVerifications])
+
+  // WS-3: live verification queue updates when engineer submits proof or status changes
+  useSocketEvent('ticket:updated', () => loadVerifications(true))
 
   const showToast = (msg) => {
     setToastMsg(msg)

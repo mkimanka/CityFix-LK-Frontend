@@ -1,6 +1,7 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useCallback, useEffect, useState, useMemo } from 'react'
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useSocketEvent } from '../../context/SocketContext.jsx'
 import { DEPARTMENT_TICKETS } from '../../data/officeTicketsData.js'
 import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
 import { assignTicket, fetchTickets } from '../../api/tickets.js'
@@ -131,28 +132,37 @@ export default function OfficeTickets() {
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [activeTab, setActiveTab] = useState(() => normalizeTabParam(searchParams.get('filter')))
 
-  // Load scoped tickets from GET /api/tickets (fallback to mock if offline)
-  useEffect(() => {
-    let cancelled = false
-    setLoadingTickets(true)
-    setSelectedIds(new Set())
-    setCurrentPage(1)
+  const loadTickets = useCallback((silent = false) => {
+    if (!silent) {
+      setLoadingTickets(true)
+      setSelectedIds(new Set())
+      setCurrentPage(1)
+    }
     fetchTickets()
       .then((rows) => {
-        if (cancelled) return
         setTickets(Array.isArray(rows) ? rows.map(mapOfficeApiTicket) : [])
         setIsLive(true)
       })
       .catch(() => {
-        if (cancelled) return
-        setTickets(allDeptTickets)
-        setIsLive(false)
+        if (!silent) {
+          setTickets(allDeptTickets)
+          setIsLive(false)
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoadingTickets(false)
+        if (!silent) setLoadingTickets(false)
       })
-    return () => { cancelled = true }
   }, [allDeptTickets])
+
+  // Load scoped tickets from GET /api/tickets (fallback to mock if offline)
+  useEffect(() => {
+    loadTickets(false)
+  }, [loadTickets])
+
+  // WS-2, WS-3 & WS-5: live updates for new tickets, status changes, and SLA escalations
+  useSocketEvent('ticket:new', () => loadTickets(true))
+  useSocketEvent('ticket:updated', () => loadTickets(true))
+  useSocketEvent('ticket:escalated', () => loadTickets(true))
 
   // Sync tab if navigated via dashboard links (?filter=sla_risk)
   useEffect(() => {

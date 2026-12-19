@@ -12,6 +12,7 @@ import {
   formatNotifTime,
   markAllNotificationsRead,
 } from '../api/notifications.js'
+import { useSocketEvent } from '../context/SocketContext.jsx'
 
 function getProfileMeta(user) {
   if (user?.role === 'engineer') {
@@ -80,6 +81,24 @@ export default function TopNavLayout({ links }) {
     const id = setInterval(loadNotifications, 30000)
     return () => clearInterval(id)
   }, [user?.id])
+
+  // WS-1: live push notification into the bell dropdown
+  useSocketEvent('notification', (n) => {
+    if (!n) return
+    const item = {
+      id: n.id ?? `ws-${Date.now()}`,
+      ticketId: n.ticket_id,
+      title: n.title || 'New notification',
+      body: n.body || '',
+      unread: !n.read,
+      time: formatNotifTime(n.created_at || new Date().toISOString()),
+    }
+    setNotifications((prev) => {
+      if (prev.some((p) => p.id === item.id)) return prev
+      return [item, ...prev]
+    })
+    setIsLiveNotifs(true)
+  })
 
   const handleLanguageChange = (newLang) => {
     setLang(newLang)

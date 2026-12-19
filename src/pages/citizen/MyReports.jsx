@@ -1,8 +1,9 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useCallback, useEffect, useState, useMemo } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { fetchTicketById, fetchTickets } from '../../api/tickets.js'
 import { assetUrl } from '../../api/client.js'
 import TicketComments from '../../components/TicketComments.jsx'
+import { useSocketEvent } from '../../context/SocketContext.jsx'
 
 function formatShortDate(iso) {
   if (!iso) return ''
@@ -261,25 +262,32 @@ export default function MyReports() {
   const [selectedReport, setSelectedReport] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
 
-  useEffect(() => {
-    let cancelled = false
-    setLoadingReports(true)
+  const loadReports = useCallback((silent = false) => {
+    if (!silent) setLoadingReports(true)
     fetchTickets()
       .then((rows) => {
-        if (cancelled) return
         setReports(Array.isArray(rows) ? rows.map(mapCitizenTicket) : [])
         setIsLive(true)
       })
       .catch(() => {
-        if (cancelled) return
-        setReports(MY_REPORTS_DATA)
-        setIsLive(false)
+        if (!silent) {
+          setReports(MY_REPORTS_DATA)
+          setIsLive(false)
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoadingReports(false)
+        if (!silent) setLoadingReports(false)
       })
-    return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    loadReports(false)
+  }, [loadReports])
+
+  // WS-3: live status updates for citizen's reported tickets
+  useSocketEvent('ticket:updated', () => {
+    loadReports(true)
+  })
 
   useEffect(() => {
     const targetId = selectedReport?.numericId ?? selectedReport?.id

@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SUPERADMIN_DATA } from '../../data/superadminData.js'
 import { fetchAdminOverview } from '../../api/admin.js'
+import { fetchApiHealth } from '../../api/health.js'
+import { useSocketEvent } from '../../context/SocketContext.jsx'
 
 function mapOverviewData(apiData) {
   const total = apiData.tickets ?? 0
@@ -64,29 +66,50 @@ export default function AdminOverview() {
   const [data, setData] = useState(SUPERADMIN_DATA)
   const [loading, setLoading] = useState(true)
   const [isLive, setIsLive] = useState(false)
+  const [apiHealth, setApiHealth] = useState({ status: 'checking', latencyMs: null })
   const [timeframe, setTimeframe] = useState('Monthly summary')
   const [exportModalOpen, setExportModalOpen] = useState(false)
   const [toastMsg, setToastMsg] = useState(null)
 
-  useEffect(() => {
-    let cancelled = false
-    setLoading(true)
+  const checkHealth = useCallback(async (notify = false) => {
+    setApiHealth((prev) => ({ ...prev, status: 'checking' }))
+    try {
+      const res = await fetchApiHealth()
+      setApiHealth({ status: res.ok ? 'healthy' : 'offline', latencyMs: res.latencyMs })
+      if (notify) {
+        showToast(res.ok ? `API health OK (${res.latencyMs} ms).` : 'API health check failed.')
+      }
+    } catch {
+      setApiHealth({ status: 'offline', latencyMs: null })
+      if (notify) showToast('API server is unreachable.')
+    }
+  }, [])
+
+  const loadOverview = useCallback((silent = false) => {
+    if (!silent) setLoading(true)
     fetchAdminOverview()
       .then((res) => {
-        if (cancelled) return
         setData(mapOverviewData(res))
         setIsLive(true)
       })
       .catch(() => {
-        if (cancelled) return
-        setData(SUPERADMIN_DATA)
-        setIsLive(false)
+        if (!silent) {
+          setData(SUPERADMIN_DATA)
+          setIsLive(false)
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (!silent) setLoading(false)
       })
-    return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    checkHealth(false)
+    loadOverview(false)
+  }, [checkHealth, loadOverview])
+
+  // WS-5: live SLA escalation updates refresh overview KPIs
+  useSocketEvent('ticket:escalated', () => loadOverview(true))
 
   const showToast = (msg) => {
     setToastMsg(msg)
@@ -357,40 +380,69 @@ export default function AdminOverview() {
 
       {/* Row 4: Platform Health Card matching mockup */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs">
-        <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-4">
-          Platform health
-        </h2>
+        <div className="flex items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              Platform health
+            </h2>
+            <span className="text-[11px] font-mono text-slate-400">GET /api/health</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => checkHealth(true)}
+            disabled={apiHealth.status === 'checking'}
+            className="px-3 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition cursor-pointer disabled:opacity-50"
+          >
+            {apiHealth.status === 'checking' ? 'Checking...' : 'Check API'}
+          </button>
+        </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-center">
-          {/* AI engine */}
+          {/* API Server (live GET /api/health) */}
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <span className="text-xs sm:text-sm text-slate-600 font-medium">AI engine</span>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-              {data.platformHealth.aiEngine}
+            <span className="text-xs sm:text-sm text-slate-600 font-medium">API server</span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                apiHealth.status === 'healthy'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : apiHealth.status === 'offline'
+                  ? 'bg-rose-100 text-rose-800'
+                  : 'bg-slate-200 text-slate-600'
+              }`}
+            >
+              {apiHealth.status === 'healthy'
+                ? `OK · ${apiHealth.latencyMs}ms`
+                : apiHealth.status === 'offline'
+                ? 'Offline'
+                : 'Checking...'}
             </span>
           </div>
 
           {/* Database */}
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
             <span className="text-xs sm:text-sm text-slate-600 font-medium">Database</span>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-              {data.platformHealth.database}
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                isLive ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {isLive ? data.platformHealth.database : 'Offline'}
             </span>
           </div>
 
           {/* Notifications */}
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
             <span className="text-xs sm:text-sm text-slate-600 font-medium">Notifications</span>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
               {data.platformHealth.notifications}
             </span>
           </div>
 
-          {/* AI accuracy */}
+          {/* AI engine */}
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
-            <span className="text-xs sm:text-sm text-slate-600 font-medium">AI accuracy</span>
-            <span className="font-bold text-slate-900 text-sm sm:text-base">
-              {data.platformHealth.aiAccuracy}
+            <span className="text-xs sm:text-sm text-slate-600 font-medium">AI engine</span>
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+              {data.platformHealth.aiEngine}
             </span>
           </div>
         </div>
