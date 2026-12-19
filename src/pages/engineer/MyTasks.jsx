@@ -1,6 +1,7 @@
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useSocketEvent } from '../../context/SocketContext.jsx'
 import { DEPARTMENT_TASKS, ENGINEER_PROFILES } from '../../data/engineerTasks.js'
 import { getSyncedEngineerStatus, setSyncedEngineerStatus } from '../../data/crewsData.js'
 import NavigateModal from '../../components/NavigateModal.jsx'
@@ -74,14 +75,11 @@ export default function MyTasks() {
   )
   const proofInputRef = useRef(null)
 
-  // Fetch assigned tasks from GET /api/tickets (fallback to mock if offline)
-  useEffect(() => {
-    let cancelled = false
-    setLoadingTasks(true)
+  const loadTasks = useCallback((silent = false) => {
+    if (!silent) setLoadingTasks(true)
     setDutyStatus(getSyncedEngineerStatus(deptId) || 'Available')
     fetchTickets()
       .then((rows) => {
-        if (cancelled) return
         const mapped = (Array.isArray(rows) ? rows : []).map(mapEngineerTask)
         setTasks(mapped)
         const doneCount = mapped.filter(
@@ -91,16 +89,25 @@ export default function MyTasks() {
         setIsLive(true)
       })
       .catch(() => {
-        if (cancelled) return
-        setTasks(DEPARTMENT_TASKS[deptId] || DEPARTMENT_TASKS.RDA)
-        setCompletedToday(2)
-        setIsLive(false)
+        if (!silent) {
+          setTasks(DEPARTMENT_TASKS[deptId] || DEPARTMENT_TASKS.RDA)
+          setCompletedToday(2)
+          setIsLive(false)
+        }
       })
       .finally(() => {
-        if (!cancelled) setLoadingTasks(false)
+        if (!silent) setLoadingTasks(false)
       })
-    return () => { cancelled = true }
   }, [deptId])
+
+  // Fetch assigned tasks from GET /api/tickets (fallback to mock if offline)
+  useEffect(() => {
+    loadTasks(false)
+  }, [loadTasks])
+
+  // WS-4 & WS-3: live task assignment and status updates for field engineer
+  useSocketEvent('ticket:assigned', () => loadTasks(true))
+  useSocketEvent('ticket:updated', () => loadTasks(true))
 
   const showToast = (msg) => {
     setToastMsg(msg)

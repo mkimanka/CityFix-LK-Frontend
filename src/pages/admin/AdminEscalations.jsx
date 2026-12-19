@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NATIONAL_SLA_BREACHES } from '../../data/superadminWorkflowData.js'
 import { fetchAdminEscalations, formatAuditTimestamp } from '../../api/admin.js'
+import { useSocketEvent } from '../../context/SocketContext.jsx'
 
 const SEVERITY_BADGE = {
   Critical: 'bg-red-100 text-red-700',
@@ -67,6 +68,11 @@ export default function AdminEscalations() {
   useEffect(() => {
     loadEscalations()
   }, [loadEscalations])
+
+  // WS-5: live SLA escalation updates
+  useSocketEvent('ticket:escalated', () => {
+    loadEscalations()
+  })
 
   const showToast = (msg) => {
     setToastMsg(msg)

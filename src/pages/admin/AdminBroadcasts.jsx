@@ -5,11 +5,23 @@ import {
   createAdminBroadcast,
   formatAuditTimestamp,
 } from '../../api/admin.js'
+import { fetchApiHealth } from '../../api/health.js'
 
 const SERVICE_STYLE = {
   Running: { badge: 'bg-[#dcfce7] text-[#15803d]', dot: 'bg-[#16a34a]' },
   Healthy: { badge: 'bg-[#dcfce7] text-[#15803d]', dot: 'bg-[#16a34a]' },
   Delayed: { badge: 'bg-[#fef3c7] text-[#b45309]', dot: 'bg-[#d97706]' },
+  Offline: { badge: 'bg-[#fee2e2] text-[#b91c1c]', dot: 'bg-[#dc2626]' },
+  Checking: { badge: 'bg-slate-100 text-slate-600', dot: 'bg-slate-400' },
+}
+
+const INITIAL_API_SERVICE = {
+  id: 'svc-api',
+  name: 'CityFix REST API',
+  endpoint: 'GET /api/health',
+  status: 'Checking',
+  uptime: 'Checking...',
+  isHealthProbe: true,
 }
 
 const AUDIENCE_OPTIONS = [
@@ -36,7 +48,8 @@ function mapLiveBroadcast(row) {
 }
 
 export default function AdminBroadcasts() {
-  const [services, setServices] = useState(PLATFORM_SERVICES)
+  const [services, setServices] = useState([INITIAL_API_SERVICE, ...PLATFORM_SERVICES])
+  const [checkingHealth, setCheckingHealth] = useState(false)
   const [broadcasts, setBroadcasts] = useState(INITIAL_BROADCASTS)
   const [isLive, setIsLive] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -46,6 +59,38 @@ export default function AdminBroadcasts() {
   const [channel, setChannel] = useState('In-app banner + Push')
   const [message, setMessage] = useState('')
   const [toastMsg, setToastMsg] = useState(null)
+
+  const checkApiHealth = useCallback(async (notify = false) => {
+    setCheckingHealth(true)
+    try {
+      const res = await fetchApiHealth()
+      setServices((prev) =>
+        prev.map((s) =>
+          s.id === 'svc-api'
+            ? {
+                ...s,
+                status: res.ok ? 'Healthy' : 'Offline',
+                uptime: res.ok ? `${res.latencyMs} ms` : 'Unavailable',
+              }
+            : s
+        )
+      )
+      if (notify) {
+        showToast(res.ok ? `API healthy (${res.latencyMs} ms).` : 'API health check returned error.')
+      }
+    } catch {
+      setServices((prev) =>
+        prev.map((s) =>
+          s.id === 'svc-api'
+            ? { ...s, status: 'Offline', uptime: 'Unreachable' }
+            : s
+        )
+      )
+      if (notify) showToast('API server is unreachable (/api/health failed).')
+    } finally {
+      setCheckingHealth(false)
+    }
+  }, [])
 
   const loadBroadcasts = useCallback(async () => {
     setLoading(true)
@@ -63,8 +108,9 @@ export default function AdminBroadcasts() {
   }, [])
 
   useEffect(() => {
+    checkApiHealth(false)
     loadBroadcasts()
-  }, [loadBroadcasts])
+  }, [checkApiHealth, loadBroadcasts])
 
   const showToast = (msg) => {
     setToastMsg(msg)
@@ -148,11 +194,14 @@ export default function AdminBroadcasts() {
 
         <button
           type="button"
-          onClick={loadBroadcasts}
-          disabled={loading}
+          onClick={() => {
+            checkApiHealth(true)
+            loadBroadcasts()
+          }}
+          disabled={loading || checkingHealth}
           className="self-start sm:self-auto px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold rounded-xl text-xs sm:text-sm transition shadow-2xs cursor-pointer disabled:opacity-50"
         >
-          {loading ? 'Loading...' : 'Refresh'}
+          {loading || checkingHealth ? 'Checking...' : 'Refresh'}
         </button>
       </div>
 
@@ -182,16 +231,28 @@ export default function AdminBroadcasts() {
 
               <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                 <span className="text-xs text-slate-500">
-                  Uptime: <strong className="text-slate-800">{svc.uptime}</strong>
+                  {svc.isHealthProbe ? 'Latency:' : 'Uptime:'}{' '}
+                  <strong className="text-slate-800">{svc.uptime}</strong>
                 </span>
-                {svc.status === 'Delayed' && (
+                {svc.isHealthProbe ? (
                   <button
                     type="button"
-                    onClick={() => handleFlushQueue(svc.id)}
-                    className="text-xs font-semibold text-[#0f766e] hover:text-[#115e59] underline cursor-pointer"
+                    disabled={checkingHealth}
+                    onClick={() => checkApiHealth(true)}
+                    className="text-xs font-semibold text-[#0f766e] hover:text-[#115e59] underline cursor-pointer disabled:opacity-50"
                   >
-                    Flush &amp; retry queue
+                    {checkingHealth ? 'Pinging...' : 'Ping now'}
                   </button>
+                ) : (
+                  svc.status === 'Delayed' && (
+                    <button
+                      type="button"
+                      onClick={() => handleFlushQueue(svc.id)}
+                      className="text-xs font-semibold text-[#0f766e] hover:text-[#115e59] underline cursor-pointer"
+                    >
+                      Flush &amp; retry queue
+                    </button>
+                  )
                 )}
               </div>
             </div>
