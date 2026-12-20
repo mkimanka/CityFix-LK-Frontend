@@ -4,7 +4,7 @@ import { MapContainer, TileLayer, CircleMarker, useMap, useMapEvents } from 'rea
 import 'leaflet/dist/leaflet.css'
 import CameraCaptureModal from '../../components/CameraCaptureModal.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { createTicket, fetchNearbyTickets, upvoteTicket } from '../../api/tickets.js'
+import { classifyTicketPhoto, createTicket, fetchNearbyTickets, upvoteTicket } from '../../api/tickets.js'
 import { formatAccuracy, getAccuratePosition, searchSriLankaPlace } from '../../utils/geolocation.js'
 
 async function dataUrlToFile(dataUrl, filename = 'capture.jpg') {
@@ -20,8 +20,30 @@ const API_CATEGORY_MAP = {
   'garbage-dump': 'Garbage',
   'drain-blockage': 'Garbage',
   'broken-streetlight': 'Streetlight',
-  'fallen-tree': 'Garbage',
+  'fallen-tree': 'Fallen tree',
   other: 'Garbage',
+}
+
+const AI_CATEGORY_TO_ID = {
+  Pothole: 'pothole',
+  'Water leak': 'water-leak',
+  Garbage: 'garbage-dump',
+  Streetlight: 'broken-streetlight',
+  'Fallen tree': 'fallen-tree',
+}
+
+const DEPT_DISPLAY_NAMES = {
+  RDA: 'RDA (Road Development Authority)',
+  NWSDB: 'NWSDB (Water & Drainage Board)',
+  CEB: 'CEB (Ceylon Electricity Board)',
+  CMC: 'Municipal / Urban Council',
+}
+
+const PRIORITY_BADGE_CLASS = {
+  Critical: 'bg-red-100 text-red-700',
+  High: 'bg-orange-100 text-orange-800',
+  Medium: 'bg-amber-100 text-amber-800',
+  Low: 'bg-emerald-100 text-emerald-700',
 }
 
 function formatNominatimAddress(data, lat, lng) {
@@ -291,6 +313,11 @@ export default function ReportIssue() {
   // Live camera capture modal state
   const [cameraOpen, setCameraOpen] = useState(false)
 
+  // Live YOLOv8 AI preview state
+  const [aiResult, setAiResult] = useState(null)
+  const [classifyingAi, setClassifyingAi] = useState(false)
+  const [manualCategoryOverride, setManualCategoryOverride] = useState(false)
+
   // Submission confirmation modal
   const [submittedTicket, setSubmittedTicket] = useState(null)
 
@@ -322,6 +349,24 @@ export default function ReportIssue() {
   const activeCategory =
     REPORT_CATEGORIES.find((c) => c.id === selectedCatId) || REPORT_CATEGORIES[0]
 
+  const runAiClassify = async (file) => {
+    if (!file) return
+    setClassifyingAi(true)
+    setAiResult(null)
+    setManualCategoryOverride(false)
+    try {
+      const res = await classifyTicketPhoto(file)
+      setAiResult(res)
+      if (!res?.fallback && res?.category && AI_CATEGORY_TO_ID[res.category]) {
+        setSelectedCatId(AI_CATEGORY_TO_ID[res.category])
+      }
+    } catch {
+      setAiResult({ fallback: true, detections: [] })
+    } finally {
+      setClassifyingAi(false)
+    }
+  }
+
   const handleFileChange = (e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -329,6 +374,7 @@ export default function ReportIssue() {
     setUploadedPhotoUrl(url)
     setPhotoFile(file)
     setSubmitError('')
+    runAiClassify(file)
   }
 
   const handleCameraCapture = async (dataUrl) => {
@@ -337,6 +383,7 @@ export default function ReportIssue() {
     try {
       const file = await dataUrlToFile(dataUrl, `cityfix-${Date.now()}.jpg`)
       setPhotoFile(file)
+      runAiClassify(file)
     } catch {
       setSubmitError('Failed to process captured photo. Please try uploading from device.')
     }
@@ -345,6 +392,9 @@ export default function ReportIssue() {
   const handleResetPhoto = () => {
     setUploadedPhotoUrl(null)
     setPhotoFile(null)
+    setAiResult(null)
+    setClassifyingAi(false)
+    setManualCategoryOverride(false)
     if (fileInputRef.current) fileInputRef.current.value = ''
     if (cameraInputRef.current) cameraInputRef.current.value = ''
   }
@@ -544,17 +594,37 @@ export default function ReportIssue() {
 
                 {/* AI Detection Bounding Box Overlay */}
                 <div className="relative z-10 flex flex-col items-start">
-                  <span className="bg-[#0f766e] text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-t-md shadow-2xs">
-                    <span>{`${activeCategory.label} ${activeCategory.confidence}%`}</span>
-                  </span>
+                  {uploadedPhotoUrl ? (
+                    <span
+                      className={`text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-t-md shadow-2xs ${
+                        classifyingAi
+                          ? 'bg-slate-800/90'
+                          : aiResult && !aiResult.fallback && aiResult.category
+                            ? 'bg-[#0f766e]'
+                            : 'bg-amber-600/90'
+                      }`}
+                    >
+                      {classifyingAi
+                        ? 'Analyzing with YOLOv8...'
+                        : aiResult && !aiResult.fallback && aiResult.category
+                          ? `${aiResult.category} ${aiResult.confidence}%`
+                          : 'Select category below'}
+                    </span>
+                  ) : (
+                    <span className="bg-slate-700/80 text-white text-[11px] font-semibold px-2.5 py-0.5 rounded-t-md shadow-2xs">
+                      YOLOv8 AI ready
+                    </span>
+                  )}
                   <div
-                    className={`w-[180px] h-[82px] border-2 border-[#0f766e] rounded-b-md rounded-tr-md flex items-center justify-center px-3 text-center ${
-                      uploadedPhotoUrl ? 'bg-[#0f766e]/10' : 'bg-transparent'
+                    className={`w-[180px] h-[82px] border-2 rounded-b-md rounded-tr-md flex items-center justify-center px-3 text-center ${
+                      uploadedPhotoUrl
+                        ? 'border-[#0f766e] bg-[#0f766e]/10'
+                        : 'border-slate-500/60 bg-transparent'
                     }`}
                   >
                     {!uploadedPhotoUrl && (
                       <span className="text-xs font-medium text-slate-700">
-                        <span>{`Photo preview: ${activeCategory.previewText}`}</span>
+                        Upload or take a photo for live AI detection
                       </span>
                     )}
                   </div>
@@ -614,9 +684,23 @@ export default function ReportIssue() {
               <h2 className="text-sm sm:text-[15px] font-bold text-slate-900">
                 {t.categoryStep}
               </h2>
-              <span className="bg-[#ccfbf1]/85 text-[#0f766e] text-xs font-semibold px-3 py-1 rounded-full">
-                <span>{`AI suggested: ${activeCategory.label}, ${activeCategory.confidence}% confidence`}</span>
-              </span>
+              {classifyingAi ? (
+                <span className="bg-slate-100 text-slate-700 text-xs font-semibold px-3 py-1 rounded-full animate-pulse">
+                  AI analyzing photo...
+                </span>
+              ) : aiResult && !aiResult.fallback && aiResult.category ? (
+                <span className="bg-[#ccfbf1]/85 text-[#0f766e] text-xs font-semibold px-3 py-1 rounded-full">
+                  {`AI detected: ${aiResult.category}, ${aiResult.confidence}% confidence`}
+                </span>
+              ) : aiResult?.fallback ? (
+                <span className="bg-amber-100 text-amber-800 text-xs font-semibold px-3 py-1 rounded-full">
+                  No object detected — choose manually
+                </span>
+              ) : (
+                <span className="bg-slate-100 text-slate-600 text-xs font-medium px-3 py-1 rounded-full">
+                  Upload photo for live AI detection
+                </span>
+              )}
             </div>
 
             {/* Category Pills */}
@@ -627,7 +711,10 @@ export default function ReportIssue() {
                   <button
                     key={cat.id}
                     type="button"
-                    onClick={() => setSelectedCatId(cat.id)}
+                    onClick={() => {
+                      setSelectedCatId(cat.id)
+                      setManualCategoryOverride(true)
+                    }}
                     className={`px-4 py-1.5 rounded-full text-xs sm:text-[13px] transition-colors ${
                       isActive
                         ? 'bg-[#ccfbf1]/70 text-[#0f766e] border-[1.5px] border-[#0f766e] font-semibold'
@@ -640,37 +727,63 @@ export default function ReportIssue() {
               })}
             </div>
 
-            {/* AI Confidence Progress Bars */}
-            <div className="mt-4 space-y-2">
-              {activeCategory.bars.map((bar) => (
-                <div key={bar.label} className="grid grid-cols-[110px_1fr_36px] items-center gap-3 text-xs">
-                  <span className="text-slate-600 font-medium truncate">{bar.label}</span>
-                  <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        bar.primary ? 'bg-[#0f766e]' : 'bg-slate-500'
-                      }`}
-                      style={{ width: `${bar.pct}%` }}
-                    />
-                  </div>
-                  <span className="text-right font-bold text-slate-800">{bar.pct}%</span>
-                </div>
-              ))}
-            </div>
+            {/* AI Confidence Progress Bars (real YOLOv8 detections when photo is analyzed) */}
+            {aiResult && Array.isArray(aiResult.detections) && aiResult.detections.length > 0 && (
+              <div className="mt-4 space-y-2">
+                {Object.values(
+                  aiResult.detections.reduce((acc, det) => {
+                    const name = det.class_name || det.raw_name || 'Issue'
+                    if (!acc[name] || det.confidence > acc[name].confidence) {
+                      acc[name] = { label: name, pct: Math.round(det.confidence) }
+                    }
+                    return acc
+                  }, {})
+                )
+                  .sort((a, b) => b.pct - a.pct)
+                  .map((bar, idx) => (
+                    <div key={bar.label} className="grid grid-cols-[110px_1fr_42px] items-center gap-3 text-xs">
+                      <span className="text-slate-600 font-medium truncate">{bar.label}</span>
+                      <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${
+                            idx === 0 ? 'bg-[#0f766e]' : 'bg-slate-500'
+                          }`}
+                          style={{ width: `${Math.min(100, bar.pct)}%` }}
+                        />
+                      </div>
+                      <span className="text-right font-bold text-slate-800">{bar.pct}%</span>
+                    </div>
+                  ))}
+              </div>
+            )}
 
             {/* Routed Authority & Severity */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mt-4 pt-1 text-xs sm:text-[13px] text-slate-600">
               <div>
                 {t.willBeSentTo}{' '}
-                <strong className="font-bold text-slate-900">{activeCategory.office}</strong>
+                <strong className="font-bold text-slate-900">
+                  {!manualCategoryOverride && aiResult && !aiResult.fallback && aiResult.departmentId
+                    ? DEPT_DISPLAY_NAMES[aiResult.departmentId] || aiResult.departmentId
+                    : activeCategory.office}
+                </strong>
               </div>
               <div className="flex items-center gap-1.5">
                 <span>{t.severity}</span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${activeCategory.severityClass}`}
-                >
-                  {activeCategory.severityLabel}
-                </span>
+                {!manualCategoryOverride && aiResult && !aiResult.fallback && aiResult.priority ? (
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                      PRIORITY_BADGE_CLASS[aiResult.priority] || activeCategory.severityClass
+                    }`}
+                  >
+                    {`${aiResult.priority} (${aiResult.severity}/10)`}
+                  </span>
+                ) : (
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${activeCategory.severityClass}`}
+                  >
+                    {activeCategory.severityLabel}
+                  </span>
+                )}
               </div>
             </div>
 
