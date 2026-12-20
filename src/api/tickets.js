@@ -75,6 +75,12 @@ export function decideTransfer(transferId, { approve }) {
   })
 }
 
+export function classifyTicketPhoto(photo) {
+  const fd = new FormData()
+  fd.append('photo', photo)
+  return api.post('/tickets/classify', fd)
+}
+
 export function createTicket({ photo, lat, lng, category, title, description, address, ward }) {
   const fd = new FormData()
   fd.append('photo', photo)
