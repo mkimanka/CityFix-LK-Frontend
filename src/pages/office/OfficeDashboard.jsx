@@ -3,6 +3,7 @@ import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { getUserOffice } from '../../data/departments.js'
 import { DEPARTMENT_OFFICE_DATA } from '../../data/officeData.js'
 
 function FitOfficePins({ pins }) {
@@ -21,6 +22,7 @@ export default function OfficeDashboard() {
   const nav = useNavigate()
   const outletCtx = useOutletContext() || {}
   const activeDept = outletCtx.dept || user?.dept || 'RDA'
+  const activeOffice = outletCtx.office || getUserOffice(user)
 
   // Retrieve department scoped data (defaults to RDA)
   const data = useMemo(() => {
@@ -74,7 +76,7 @@ export default function OfficeDashboard() {
           Dashboard
         </h1>
         <p className="text-sm text-slate-500 mt-1">
-          {data.subtitle}
+          Overview of open tickets, SLA performance, and field crews for {activeOffice}.
         </p>
       </div>
 
@@ -526,7 +528,7 @@ export default function OfficeDashboard() {
               Export Performance Report
             </h3>
             <p className="text-xs text-slate-500 mb-4">
-              Download the 30-day ticket resolution and crew performance breakdown for {data.office}.
+              Download the 30-day ticket resolution and crew performance breakdown for {activeOffice}.
             </p>
 
             <div className="space-y-2 mb-5">

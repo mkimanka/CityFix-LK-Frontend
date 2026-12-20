@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
-import { DEPARTMENTS, getDept } from '../data/departments.js'
+import { getDept, getUserInitials, getUserOffice } from '../data/departments.js'
 import { Logo } from '../components/ui.jsx'
 import ThemeToggle from '../components/ThemeToggle.jsx'
 import { OFFICE_NOTIFICATIONS } from '../data/officeData.js'
@@ -200,15 +200,17 @@ function SidebarIcon({ path }) {
 }
 
 export default function SidebarLayout({ links, dark = false, title }) {
-  const { user, login, logout } = useAuth()
+  const { user, logout } = useAuth()
   const nav = useNavigate()
   const location = useLocation()
 
   const isOffice = user?.role === 'office'
   const currentDeptId = user?.dept || 'RDA'
   const currentDept = getDept(currentDeptId)
+  const activeOfficeName = getUserOffice(user)
+  const officeAdminName = user?.name || currentDept.adminName || 'Office Admin'
+  const officeAdminInitials = getUserInitials(user?.name, currentDept.adminInitials || 'OA')
 
-  const [deptDropdownOpen, setDeptDropdownOpen] = useState(false)
   const [lang, setLang] = useState(() => localStorage.getItem('cityfix_lang') || 'en')
   const [notifOpen, setNotifOpen] = useState(false)
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
@@ -294,7 +296,6 @@ export default function SidebarLayout({ links, dark = false, title }) {
     changeLanguage(newLang)
   }
 
-  const deptRef = useRef(null)
   const notifRef = useRef(null)
   const profileRef = useRef(null)
 
@@ -303,9 +304,6 @@ export default function SidebarLayout({ links, dark = false, title }) {
   // Close menus when clicking outside
   useEffect(() => {
     const handleClick = (e) => {
-      if (deptRef.current && !deptRef.current.contains(e.target)) {
-        setDeptDropdownOpen(false)
-      }
       if (notifRef.current && !notifRef.current.contains(e.target)) {
         setNotifOpen(false)
       }
@@ -316,11 +314,6 @@ export default function SidebarLayout({ links, dark = false, title }) {
     document.addEventListener('mousedown', handleClick)
     return () => document.removeEventListener('mousedown', handleClick)
   }, [])
-
-  const handleSwitchDept = (deptId) => {
-    login({ ...user, dept: deptId })
-    setDeptDropdownOpen(false)
-  }
 
   const markAllNotifsRead = async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
@@ -697,7 +690,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
               Active office
             </div>
             <div className="text-xs font-bold text-slate-800 mt-0.5 truncate">
-              {currentDept.office}
+              {activeOfficeName}
             </div>
           </div>
           <button
@@ -732,63 +725,15 @@ export default function SidebarLayout({ links, dark = false, title }) {
               </svg>
             </button>
 
-            {/* Left: Department Dropdown Pill */}
-            <div className="relative" ref={deptRef}>
-            <button
-              type="button"
-              onClick={() => setDeptDropdownOpen((o) => !o)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 transition-colors shadow-2xs"
-            >
-              <span className="w-5 h-5 rounded-full bg-[#0f766e] text-white flex items-center justify-center text-[10px] font-bold">
+            {/* Left: Assigned Department Badge (locked to user's department) */}
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-slate-800 shadow-2xs">
+              <span className="px-2 py-0.5 rounded-full bg-[#0f766e] text-white text-[10px] font-bold tracking-wide shrink-0">
                 {currentDept.id}
               </span>
-              <span className="text-xs sm:text-sm font-semibold tracking-tight">
-                {currentDept.office}
+              <span className="text-xs sm:text-sm font-semibold tracking-tight truncate">
+                {activeOfficeName}
               </span>
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className={`text-slate-400 transition-transform ${deptDropdownOpen ? 'rotate-180' : ''}`}
-              >
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-            </button>
-
-            {/* Department Dropdown Menu */}
-            {deptDropdownOpen && (
-              <div className="absolute left-0 mt-2 w-72 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40 animate-in fade-in zoom-in-95">
-                <div className="px-3.5 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
-                  Switch Department Office
-                </div>
-                {DEPARTMENTS.map((dept) => (
-                  <button
-                    key={dept.id}
-                    type="button"
-                    onClick={() => handleSwitchDept(dept.id)}
-                    className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between transition-colors ${
-                      dept.id === currentDeptId
-                        ? 'bg-teal-50 text-[#0f766e] font-bold'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div>
-                      <div className="font-semibold">{dept.office}</div>
-                      <div className="text-[10px] text-slate-400">{dept.name}</div>
-                    </div>
-                    {dept.id === currentDeptId && (
-                      <span className="w-2 h-2 rounded-full bg-[#0f766e]" />
-                    )}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+            </div>
           </div>
 
           {/* Center: Search Box */}
@@ -945,11 +890,11 @@ export default function SidebarLayout({ links, dark = false, title }) {
               >
                 {/* Blue circular avatar with department admin initials */}
                 <div className="w-9 h-9 rounded-full bg-[#2563eb] text-white font-bold text-xs flex items-center justify-center shadow-2xs">
-                  {currentDept.adminInitials || 'MF'}
+                  {officeAdminInitials}
                 </div>
                 <div className="text-left hidden sm:block leading-tight">
                   <div className="text-xs sm:text-sm font-bold text-slate-900">
-                    {currentDept.adminName || 'M. Fernando'}
+                    {officeAdminName}
                   </div>
                   <div className="text-[11px] text-slate-400">
                     Office admin
@@ -962,9 +907,9 @@ export default function SidebarLayout({ links, dark = false, title }) {
                 <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40 animate-in fade-in zoom-in-95">
                   <div className="px-4 py-2 border-b border-slate-100">
                     <div className="text-xs font-bold text-slate-900">
-                      {currentDept.adminName || 'M. Fernando'}
+                      {officeAdminName}
                     </div>
-                    <div className="text-[11px] text-slate-400">{currentDept.office}</div>
+                    <div className="text-[11px] text-slate-400">{activeOfficeName}</div>
                   </div>
                   <Link
                     to="/office/settings"
@@ -998,7 +943,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
 
         {/* Main Workspace Body */}
         <main className="p-4 sm:p-6 lg:p-8 flex-1 max-w-[1600px] w-full">
-          <Outlet context={{ dept: currentDeptId, lang }} />
+          <Outlet context={{ dept: currentDeptId, office: activeOfficeName, lang }} />
         </main>
       </div>
     </div>

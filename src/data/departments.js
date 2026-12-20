@@ -39,3 +39,24 @@ export const ROLES = [
 
 export const getDept = (id) => DEPARTMENTS.find((d) => d.id === id) ?? DEPARTMENTS[0]
 export const getRole = (id) => ROLES.find((r) => r.id === id)
+
+export function getUserOffice(user) {
+  if (user?.office) return user.office
+  const deptId = user?.dept || user?.department || 'RDA'
+  if (user?.ward) {
+    if (deptId === 'CMC') {
+      return user.ward.toLowerCase() === 'kalutara'
+        ? 'Kalutara Urban Council'
+        : `${user.ward} Municipal Council`
+    }
+    return `${deptId} ${user.ward} Office`
+  }
+  return getDept(deptId).office
+}
+
+export function getUserInitials(name, fallback = 'CF') {
+  if (!name) return fallback
+  const parts = String(name).trim().split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+  return parts[0].slice(0, 2).toUpperCase()
+}
