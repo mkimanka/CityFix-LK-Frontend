@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
-import { getDept, getRole } from '../data/departments.js'
+import { getDept, getRole, getUserOffice } from '../data/departments.js'
 import { Logo } from '../components/ui.jsx'
 import ThemeToggle from '../components/ThemeToggle.jsx'
 import { CITIZEN_NOTIFICATIONS, CITIZEN_I18N } from '../data/citizenData.js'
@@ -24,7 +24,12 @@ function getProfileMeta(user) {
       parts.length >= 2
         ? (parts[0][0] + parts[1][0]).toUpperCase()
         : profile.initials
-    return { name: customName, initials, crew: profile.crew }
+    const crewLabel = user.crewCode
+      ? `Crew ${user.crewCode}`
+      : user.ward
+        ? `${user.dept || 'Field'} · ${user.ward}`
+        : profile.crew
+    return { name: customName, initials, crew: crewLabel }
   }
 
   if (!user?.name || user.name.toLowerCase() === 'citizen') {
@@ -48,6 +53,7 @@ export default function TopNavLayout({ links }) {
   const staff = getRole(user.role)?.staff
   const profile = getProfileMeta(user)
   const dept = staff ? getDept(user.dept) : null
+  const activeOfficeName = staff ? getUserOffice(user) : null
 
   const [lang, setLang] = useState(() => localStorage.getItem('cityfix_lang') || 'en')
   const [notifOpen, setNotifOpen] = useState(false)
@@ -177,9 +183,9 @@ export default function TopNavLayout({ links }) {
             {isEngineer ? (
               /* Engineer Header Right: Department Pill */
               <>
-                {dept && (
+                {activeOfficeName && (
                   <span className="px-3.5 py-1.5 rounded-full bg-slate-100/90 border border-slate-200/70 text-slate-800 text-xs font-semibold hidden sm:inline-flex items-center">
-                    {dept.office}
+                    {activeOfficeName}
                   </span>
                 )}
               </>
@@ -342,7 +348,7 @@ export default function TopNavLayout({ links }) {
                     <div className="text-sm font-bold text-slate-900">{profile.name}</div>
                     <div className="text-xs text-slate-500">
                       {isEngineer
-                        ? `${profile.crew} · ${dept?.office}`
+                        ? `${profile.crew} · ${activeOfficeName || dept?.office}`
                         : 'Citizen account'}
                     </div>
                   </div>

@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { DEPARTMENTS, getDept } from '../../data/departments.js'
+import { DEPARTMENTS, getDept, getUserOffice } from '../../data/departments.js'
 import { ENGINEER_PROFILES, findTaskById } from '../../data/engineerTasks.js'
 import { setSyncedEngineerStatus } from '../../data/crewsData.js'
 import LocationPinMap from '../../components/LocationPinMap.jsx'
@@ -763,7 +763,9 @@ export default function TaskDetail() {
               </div>
               <div className="flex items-center justify-between gap-3">
                 <dt className="text-slate-500 font-medium">Office</dt>
-                <dd className="font-bold text-slate-900 text-right">{dept.office}</dd>
+                <dd className="font-bold text-slate-900 text-right">
+                  {task.office || getUserOffice(user)}
+                </dd>
               </div>
             </dl>
           </section>

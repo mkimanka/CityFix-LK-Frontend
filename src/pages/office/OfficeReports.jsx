@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { getUserOffice } from '../../data/departments.js'
 import { DEPARTMENT_OFFICE_DATA } from '../../data/officeData.js'
 import { DEPARTMENT_TICKETS } from '../../data/officeTicketsData.js'
 
@@ -8,6 +9,7 @@ export default function OfficeReports() {
   const { user } = useAuth()
   const outletCtx = useOutletContext() || {}
   const activeDept = outletCtx.dept || user?.dept || 'RDA'
+  const activeOffice = outletCtx.office || getUserOffice(user)
 
   const data = useMemo(
     () => DEPARTMENT_OFFICE_DATA[activeDept] || DEPARTMENT_OFFICE_DATA.RDA,
@@ -69,7 +71,7 @@ export default function OfficeReports() {
             Reports &amp; exports
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            {data.office} · performance metrics, SLA compliance, and downloadable records.
+            {activeOffice} · performance metrics, SLA compliance, and downloadable records.
           </p>
         </div>
 

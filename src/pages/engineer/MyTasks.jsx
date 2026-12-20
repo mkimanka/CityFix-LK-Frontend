@@ -1,6 +1,7 @@
 import { useCallback, useState, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { getUserOffice } from '../../data/departments.js'
 import { useSocketEvent } from '../../context/SocketContext.jsx'
 import { DEPARTMENT_TASKS, ENGINEER_PROFILES } from '../../data/engineerTasks.js'
 import { getSyncedEngineerStatus, setSyncedEngineerStatus } from '../../data/crewsData.js'
@@ -220,7 +221,7 @@ export default function MyTasks() {
             )}
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            {engineerName} · {profile.crew} · sorted by priority and SLA deadline.
+            {engineerName} · {user?.crewCode ? `Crew ${user.crewCode}` : getUserOffice(user)} · sorted by priority and SLA deadline.
           </p>
         </div>
 
