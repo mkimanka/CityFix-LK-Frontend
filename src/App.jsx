@@ -5,6 +5,7 @@ import TopNavLayout from './layouts/TopNavLayout.jsx'
 import SidebarLayout from './layouts/SidebarLayout.jsx'
 import Login from './pages/auth/Login.jsx'
 import Register from './pages/auth/Register.jsx'
+import ForgotPassword from './pages/auth/ForgotPassword.jsx'
 import PublicDashboard from './pages/public/PublicDashboard.jsx'
 import CitizenHome from './pages/citizen/CitizenHome.jsx'
 import ReportIssue from './pages/citizen/ReportIssue.jsx'
@@ -107,6 +108,7 @@ export default function App() {
       <Route path="/" element={<PublicDashboard />} />
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
 
       <Route element={<ProtectedRoute role="citizen" />}>
         <Route element={<TopNavLayout links={citizenLinks} />}>
