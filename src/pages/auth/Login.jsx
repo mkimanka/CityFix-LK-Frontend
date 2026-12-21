@@ -11,6 +11,7 @@ export default function Login() {
   const nav = useNavigate()
   const location = useLocation()
   const registered = location.state?.registered === true
+  const passwordReset = location.state?.passwordReset === true
   const [identifier, setIdentifier] = useState(location.state?.identifier || '')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -64,6 +65,15 @@ export default function Login() {
           </div>
         )}
 
+        {passwordReset && !error && (
+          <div
+            role="status"
+            className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs sm:text-sm font-medium text-emerald-800"
+          >
+            Password reset successfully. Please sign in with your new password.
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -114,7 +124,17 @@ export default function Login() {
           }
         />
 
-        <Button type="submit" disabled={submitting} className="h-[50px] text-sm sm:text-[15px] mt-1">
+        <div className="flex justify-end -mt-2">
+          <Link
+            to="/forgot-password"
+            state={{ identifier: identifier.trim() }}
+            className="text-xs font-semibold text-[#0f766e] hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
+
+        <Button type="submit" disabled={submitting} className="h-[50px] text-sm sm:text-[15px]">
           {submitting ? 'Signing in...' : 'Sign in'}
         </Button>
 
