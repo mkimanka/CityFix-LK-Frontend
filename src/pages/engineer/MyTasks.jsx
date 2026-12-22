@@ -367,13 +367,13 @@ export default function MyTasks() {
                 </Link>
 
                 {/* Middle-Right: SLA Remaining + Action Buttons */}
-                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between md:justify-end gap-4 sm:gap-8 shrink-0 pl-20 md:pl-0">
-                  <div className="md:text-left min-w-[96px]">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between md:justify-end gap-3 sm:gap-6 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 md:pl-0">
+                  <div className="flex sm:block items-center justify-between md:text-left sm:min-w-[96px]">
                     <div className="text-[11px] font-medium text-slate-500">
                       SLA remaining
                     </div>
                     <div
-                      className={`text-sm sm:text-base font-extrabold tracking-tight mt-0.5 ${
+                      className={`text-sm sm:text-base font-extrabold tracking-tight sm:mt-0.5 ${
                         task.slaAtRisk ? 'text-red-700' : 'text-slate-900'
                       }`}
                     >
@@ -381,18 +381,18 @@ export default function MyTasks() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
                     {isInProgress ? (
                       <Link
                         to={`/engineer/tasks/${task.id}`}
-                        className="min-w-[116px] h-10 px-4 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-[13px] shadow-2xs transition-colors inline-flex items-center justify-center"
+                        className="flex-1 sm:flex-initial sm:min-w-[116px] h-10 px-4 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-[13px] shadow-2xs transition-colors inline-flex items-center justify-center"
                       >
                         Upload proof
                       </Link>
                     ) : (
                       <Link
                         to={`/engineer/tasks/${task.id}`}
-                        className="min-w-[116px] h-10 px-4 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-[13px] shadow-2xs transition-colors inline-flex items-center justify-center"
+                        className="flex-1 sm:flex-initial sm:min-w-[116px] h-10 px-4 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white font-semibold text-xs sm:text-[13px] shadow-2xs transition-colors inline-flex items-center justify-center"
                       >
                         Start work
                       </Link>
@@ -401,7 +401,7 @@ export default function MyTasks() {
                     <button
                       type="button"
                       onClick={() => setNavTask(task)}
-                      className="min-w-[92px] h-10 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs sm:text-[13px] transition-colors"
+                      className="flex-1 sm:flex-initial sm:min-w-[92px] h-10 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs sm:text-[13px] transition-colors"
                     >
                       Navigate
                     </button>

@@ -321,12 +321,12 @@ export default function AdminSystem() {
       )}
 
       {/* System Navigation Tabs matching mockup */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 max-w-full overflow-x-auto scrollbar-none">
         <div className="inline-flex p-1 bg-slate-100/90 rounded-2xl border border-slate-200/60 shadow-2xs">
           <button
             type="button"
             onClick={() => setActiveTab('categories')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
+            className={`whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
               activeTab === 'categories'
                 ? 'bg-white text-slate-900 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -337,7 +337,7 @@ export default function AdminSystem() {
           <button
             type="button"
             onClick={() => setActiveTab('audit_logs')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
+            className={`whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
               activeTab === 'audit_logs'
                 ? 'bg-white text-slate-900 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -348,7 +348,7 @@ export default function AdminSystem() {
           <button
             type="button"
             onClick={() => setActiveTab('ai_monitor')}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
+            className={`whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
               activeTab === 'ai_monitor'
                 ? 'bg-white text-slate-900 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -800,32 +800,34 @@ export default function AdminSystem() {
             <div className="px-5 py-3.5 border-b border-slate-100 font-bold text-slate-900 text-sm">
               Recent AI Inferences
             </div>
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50/70 text-slate-600 font-semibold">
-                  <th className="py-3 px-4 font-semibold">Inference ID</th>
-                  <th className="py-3 px-4 font-semibold">Input Feature</th>
-                  <th className="py-3 px-4 font-semibold">Predicted Category</th>
-                  <th className="py-3 px-4 font-semibold">Confidence</th>
-                  <th className="py-3 px-4 font-semibold text-right">Human Verified</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {SYSTEM_AI_MONITOR.recentInferences.map((inf) => (
-                  <tr key={inf.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3 px-4 font-mono font-bold text-[#0f766e]">{inf.id}</td>
-                    <td className="py-3 px-4 text-slate-700">{inf.image}</td>
-                    <td className="py-3 px-4 font-semibold text-slate-900">{inf.predicted}</td>
-                    <td className="py-3 px-4 font-bold text-slate-700">{inf.confidence}</td>
-                    <td className="py-3 px-4 text-right">
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                        Verified
-                      </span>
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200/80 bg-slate-50/70 text-slate-600 font-semibold">
+                    <th className="py-3 px-4 font-semibold">Inference ID</th>
+                    <th className="py-3 px-4 font-semibold">Input Feature</th>
+                    <th className="py-3 px-4 font-semibold">Predicted Category</th>
+                    <th className="py-3 px-4 font-semibold">Confidence</th>
+                    <th className="py-3 px-4 font-semibold text-right">Human Verified</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {SYSTEM_AI_MONITOR.recentInferences.map((inf) => (
+                    <tr key={inf.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3 px-4 font-mono font-bold text-[#0f766e] whitespace-nowrap">{inf.id}</td>
+                      <td className="py-3 px-4 text-slate-700">{inf.image}</td>
+                      <td className="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">{inf.predicted}</td>
+                      <td className="py-3 px-4 font-bold text-slate-700 whitespace-nowrap">{inf.confidence}</td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+                          Verified
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}

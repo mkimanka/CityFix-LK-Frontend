@@ -369,7 +369,7 @@ export default function OfficeTickets() {
           type="button"
           disabled={selectedIds.size === 0}
           onClick={() => setAssignModalOpen(true)}
-          className={`px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-white transition-all shadow-xs flex items-center gap-2 ${
+          className={`self-start sm:self-auto px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-white transition-all shadow-xs flex items-center gap-2 ${
             selectedIds.size > 0
               ? 'bg-[#0f766e] hover:bg-[#115e59] cursor-pointer'
               : 'bg-slate-300 cursor-not-allowed text-slate-500'
@@ -401,7 +401,7 @@ export default function OfficeTickets() {
       )}
 
       {/* Primary Filter Tabs */}
-      <div>
+      <div className="max-w-full overflow-x-auto scrollbar-none">
         <div className="inline-flex p-1 bg-slate-100/90 rounded-2xl border border-slate-200/60 shadow-2xs">
           <button
             type="button"
@@ -409,7 +409,7 @@ export default function OfficeTickets() {
               setActiveTab('all')
               setCurrentPage(1)
             }}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
+            className={`whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
               activeTab === 'all'
                 ? 'bg-white text-slate-900 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -423,7 +423,7 @@ export default function OfficeTickets() {
               setActiveTab('sla_breached')
               setCurrentPage(1)
             }}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
+            className={`whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
               activeTab === 'sla_breached'
                 ? 'bg-white text-slate-900 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900 font-medium'
@@ -437,7 +437,7 @@ export default function OfficeTickets() {
               setActiveTab('verification')
               setCurrentPage(1)
             }}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
+            className={`whitespace-nowrap px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm transition-all ${
               activeTab === 'verification'
                 ? 'bg-white text-slate-900 font-semibold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900 font-medium'
