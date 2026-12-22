@@ -18,12 +18,23 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  overflow-x: clip;
 }
 
 body {
   @apply bg-surface text-ink font-sans selection:bg-[#ccfbf1] selection:text-[#115e59];
   margin: 0;
+  overflow-x: clip;
   transition: background-color 150ms ease, color 150ms ease;
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 @layer base {

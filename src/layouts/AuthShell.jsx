@@ -7,7 +7,7 @@ export default function AuthShell({ headline, text, footer, bgImage = authCityBg
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
       {/* Left Hero Panel */}
-      <div className="relative lg:w-[52%] xl:w-[54%] min-w-0 bg-[#042f2e] text-white p-8 sm:p-12 xl:p-16 flex flex-col justify-between gap-10 overflow-hidden">
+      <div className="relative lg:w-[52%] xl:w-[54%] min-w-0 bg-[#042f2e] text-white p-5 sm:p-10 lg:p-12 xl:p-16 flex flex-col justify-between gap-5 lg:gap-10 overflow-hidden">
         {/* Background skyline anchored at bottom */}
         <img
           src={bgImage}
@@ -50,17 +50,17 @@ export default function AuthShell({ headline, text, footer, bgImage = authCityBg
         </div>
 
         {/* Center Hero Copy */}
-        <div className="relative z-10 max-w-[540px] flex flex-col gap-4 my-auto py-4">
-          <h1 className="text-3xl sm:text-[48px] xl:text-[54px] sm:leading-[1.08] font-extrabold tracking-tight drop-shadow-sm">
+        <div className="relative z-10 max-w-[540px] flex flex-col gap-2.5 sm:gap-4 my-auto py-1 sm:py-4">
+          <h1 className="text-2xl sm:text-[42px] lg:text-[48px] xl:text-[54px] sm:leading-[1.08] font-extrabold tracking-tight drop-shadow-sm">
             {headline}
           </h1>
-          <p className="text-sm sm:text-base xl:text-lg leading-relaxed text-white/90 drop-shadow-xs">
+          <p className="text-xs sm:text-base xl:text-lg leading-relaxed text-white/90 drop-shadow-xs">
             {text}
           </p>
         </div>
 
         {/* Bottom Glassmorphic Trust Bar */}
-        <div className="relative z-10 space-y-3">
+        <div className="relative z-10 space-y-3 hidden sm:block">
           <div className="grid grid-cols-3 gap-2.5 sm:gap-3 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 p-3 sm:p-4 max-w-[520px]">
             <div>
               <div className="text-xs sm:text-sm font-bold text-white">3 Districts</div>
@@ -102,8 +102,8 @@ export default function AuthShell({ headline, text, footer, bgImage = authCityBg
               </svg>
               Back to public map
             </Link>
-            <div className="flex items-center gap-2.5">
-              <span className="text-[11px] font-medium text-slate-400">
+            <div className="flex items-center gap-2 sm:gap-2.5">
+              <span className="hidden sm:inline text-[11px] font-medium text-slate-400">
                 CityFix Portal v2.4
               </span>
               <ThemeToggle showLabel />

@@ -581,7 +581,7 @@ export default function ReportIssue() {
               {t.photoStep}
             </h2>
 
-            <div className="w-full max-w-[360px]">
+            <div className="w-full sm:max-w-[360px]">
               {/* Photo Preview Box with AI Detection Bounding Box */}
               <div className="w-full h-[200px] rounded-xl bg-[#cbd5e1]/85 relative overflow-hidden flex items-center justify-center">
                 {uploadedPhotoUrl && (
@@ -741,7 +741,7 @@ export default function ReportIssue() {
                 )
                   .sort((a, b) => b.pct - a.pct)
                   .map((bar, idx) => (
-                    <div key={bar.label} className="grid grid-cols-[110px_1fr_42px] items-center gap-3 text-xs">
+                    <div key={bar.label} className="grid grid-cols-[88px_1fr_38px] sm:grid-cols-[110px_1fr_42px] items-center gap-2.5 sm:gap-3 text-xs">
                       <span className="text-slate-600 font-medium truncate">{bar.label}</span>
                       <div className="w-full h-2 rounded-full bg-slate-200/80 overflow-hidden">
                         <div

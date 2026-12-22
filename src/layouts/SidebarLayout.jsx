@@ -477,7 +477,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
             </div>
 
             {/* Right Controls: Theme Toggle + Notifications + User Profile (Super admin) */}
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               <ThemeToggle />
 
               <div className="relative" ref={notifRef}>
@@ -511,7 +511,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
                 </button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl py-3 z-40">
+                  <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-80 bg-white rounded-2xl border border-slate-200 shadow-xl py-3 z-40">
                     <div className="px-4 pb-2 border-b border-slate-100 flex items-center justify-between">
                       <span className="text-sm font-bold text-slate-900">
                         Alerts {unreadNotifCount > 0 ? `(${unreadNotifCount})` : ''}
@@ -572,7 +572,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
 
               {/* Profile Menu Dropdown */}
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40 animate-in fade-in zoom-in-95">
+                <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-auto sm:mt-2 w-56 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40 animate-in fade-in zoom-in-95">
                   <div className="px-4 py-2 border-b border-slate-100">
                     <div className="text-xs font-bold text-slate-900">System admin</div>
                     <div className="text-[11px] text-slate-400">Western Province Admin</div>
@@ -683,7 +683,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
           </nav>
         </div>
 
-        {/* Bottom Department Footer + Quick Log out */}
+        {/* Bottom Department Footer + Mobile Language + Quick Log out */}
         <div className="pt-4 border-t border-slate-100 space-y-2.5 shrink-0">
           <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
             <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
@@ -692,6 +692,26 @@ export default function SidebarLayout({ links, dark = false, title }) {
             <div className="text-xs font-bold text-slate-800 mt-0.5 truncate">
               {activeOfficeName}
             </div>
+          </div>
+          <div className="flex sm:hidden items-center justify-between gap-1 rounded-xl border border-slate-200 p-1 bg-slate-50 text-xs font-semibold">
+            {[
+              { id: 'en', label: 'EN' },
+              { id: 'si', label: 'සිං' },
+              { id: 'ta', label: 'தமி' },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleLanguageChange(item.id)}
+                className={`flex-1 py-1 rounded-lg transition-colors ${
+                  lang === item.id
+                    ? 'bg-[#0f766e] text-white font-bold shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
           </div>
           <button
             type="button"
@@ -709,14 +729,14 @@ export default function SidebarLayout({ links, dark = false, title }) {
       {/* Main Content Area + Top Header */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Navbar */}
-        <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3 sticky top-0 z-30 shadow-2xs">
-          <div className="flex items-center gap-2">
+        <header className="bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 shadow-2xs">
+          <div className="flex items-center gap-2 min-w-0">
             {/* Mobile Drawer Trigger */}
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label="Open menu"
-              className="md:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700"
+              className="md:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 shrink-0"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <line x1="3" y1="6" x2="21" y2="6" />
@@ -726,11 +746,11 @@ export default function SidebarLayout({ links, dark = false, title }) {
             </button>
 
             {/* Left: Assigned Department Badge (locked to user's department) */}
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-slate-800 shadow-2xs">
+            <div className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-full border border-slate-200 bg-white text-slate-800 shadow-2xs min-w-0">
               <span className="px-2 py-0.5 rounded-full bg-[#0f766e] text-white text-[10px] font-bold tracking-wide shrink-0">
                 {currentDept.id}
               </span>
-              <span className="text-xs sm:text-sm font-semibold tracking-tight truncate">
+              <span className="hidden sm:inline text-xs sm:text-sm font-semibold tracking-tight truncate max-w-[180px] lg:max-w-none">
                 {activeOfficeName}
               </span>
             </div>
@@ -766,11 +786,11 @@ export default function SidebarLayout({ links, dark = false, title }) {
           </form>
 
           {/* Right Header Controls */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <ThemeToggle />
 
-            {/* Language Switcher */}
-            <div className="flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-semibold">
+            {/* Language Switcher (shown inline on sm+, in sidebar drawer on mobile) */}
+            <div className="hidden sm:flex items-center rounded-lg border border-slate-200 p-0.5 bg-slate-50 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => handleLanguageChange('en')}
@@ -842,7 +862,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
 
               {/* Notification Popover */}
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-slate-200 shadow-xl py-3 z-40 animate-in fade-in zoom-in-95">
+                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-80 bg-white rounded-2xl border border-slate-200 shadow-xl py-3 z-40 animate-in fade-in zoom-in-95">
                   <div className="px-4 pb-2 border-b border-slate-100 flex items-center justify-between">
                     <span className="text-sm font-bold text-slate-900">Office Alerts</span>
                     {unreadNotifCount > 0 && (
@@ -904,7 +924,7 @@ export default function SidebarLayout({ links, dark = false, title }) {
 
               {/* Profile Menu Dropdown */}
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40 animate-in fade-in zoom-in-95">
+                <div className="fixed sm:absolute right-3 sm:right-0 top-14 sm:top-auto sm:mt-2 w-56 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl border border-slate-200 shadow-xl py-2 z-40 animate-in fade-in zoom-in-95">
                   <div className="px-4 py-2 border-b border-slate-100">
                     <div className="text-xs font-bold text-slate-900">
                       {officeAdminName}

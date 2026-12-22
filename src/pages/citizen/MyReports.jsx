@@ -489,7 +489,7 @@ export default function MyReports() {
               </div>
 
               {/* Right: Aligned Columns (Date, Upvotes, Severity Pill, Status Pill) */}
-              <div className="flex flex-wrap md:flex-nowrap items-center gap-3 md:gap-6 shrink-0 pl-[72px] md:pl-0">
+              <div className="flex flex-wrap md:flex-nowrap items-center gap-2.5 sm:gap-3 md:gap-6 shrink-0 pl-0 md:pl-0">
                 <span className="text-xs sm:text-[13px] text-slate-500 whitespace-nowrap md:w-24 md:text-right">
                   {report.date}
                 </span>

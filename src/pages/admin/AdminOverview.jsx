@@ -156,7 +156,7 @@ export default function AdminOverview() {
         </div>
 
         {/* Action Controls matching mockup */}
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto w-full sm:w-auto">
           <select
             value={timeframe}
             onChange={(e) => {
@@ -196,7 +196,7 @@ export default function AdminOverview() {
       </div>
 
       {/* Row 1: 4 KPI Cards matching mockup */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
         {/* Card 1: Total reports */}
         <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
           <div className="flex items-center justify-between gap-2">
@@ -397,7 +397,7 @@ export default function AdminOverview() {
           </button>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-center">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-center">
           {/* API Server (live GET /api/health) */}
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
             <span className="text-xs sm:text-sm text-slate-600 font-medium">API server</span>
