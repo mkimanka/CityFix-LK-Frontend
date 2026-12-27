@@ -1,15 +1,49 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useSocketEvent } from '../../context/SocketContext.jsx'
 import { DEPARTMENT_TICKETS } from '../../data/officeTicketsData.js'
 import { DEPARTMENT_CREWS_DATA } from '../../data/crewsData.js'
+import { assignTicket, fetchTickets } from '../../api/tickets.js'
+import { fetchCrews } from '../../api/crews.js'
 
 const PRIORITY_COLORS = {
   Critical: '#dc2626',
+  High: '#ea580c',
   Medium: '#d97706',
   Low: '#16a34a',
+}
+
+function mapLiveMapTicket(row) {
+  const mins = row.sla_minutes_left ?? 0
+  const sla =
+    row.status === 'Resolved' || row.status === 'Rejected'
+      ? 'Done'
+      : row.sla_breached || mins <= 0
+        ? 'Breached'
+        : mins < 60
+          ? `${mins}m`
+          : `${Math.floor(mins / 60)}h ${mins % 60}m`
+  return {
+    id: row.code || `CF-${1000 + Number(row.id)}`,
+    numericId: row.id,
+    title: row.title,
+    priority: row.priority || 'Medium',
+    status: row.status || 'Pending',
+    ward: row.ward || row.office || row.department_id || 'Western Province',
+    fullAddress: row.address || row.ward || row.office || 'Western Province',
+    sla,
+    assignedCrew: row.engineer_name
+      ? `${row.crew_code ? `Crew ${row.crew_code}, ` : ''}${row.engineer_name}`
+      : null,
+    coords:
+      Number.isFinite(Number(row.lat)) && Number.isFinite(Number(row.lng))
+        ? { lat: Number(row.lat), lng: Number(row.lng) }
+        : null,
+    isLive: true,
+  }
 }
 
 function FitTicketsBounds({ tickets }) {
@@ -35,26 +69,73 @@ export default function OfficeMapView() {
     [activeDept]
   )
 
-  const deptCrews = useMemo(() => {
+  const fallbackCrews = useMemo(() => {
     const data = DEPARTMENT_CREWS_DATA[activeDept] || DEPARTMENT_CREWS_DATA.RDA
-    return data.engineers.map((e) => `Crew ${e.crew}, ${e.name}`)
+    return data.engineers.map((e) => ({
+      value: `Crew ${e.crew}, ${e.name}`,
+      label: `Crew ${e.crew}, ${e.name}`,
+      engineerId: null,
+      crewId: null,
+    }))
   }, [activeDept])
 
   const [tickets, setTickets] = useState(baseTickets)
+  const [crewOptions, setCrewOptions] = useState(fallbackCrews)
+  const [isLive, setIsLive] = useState(false)
+  const [assigning, setAssigning] = useState(false)
   const [priorityFilter, setPriorityFilter] = useState('All')
   const [selectedId, setSelectedId] = useState(baseTickets[0]?.id || null)
   const [hoveredId, setHoveredId] = useState(null)
-  const [assignCrew, setAssignCrew] = useState(() => deptCrews[0] || '')
+  const [assignCrew, setAssignCrew] = useState(() => fallbackCrews[0]?.value || '')
   const [toastMsg, setToastMsg] = useState(null)
 
-  useEffect(() => {
-    setTickets(baseTickets)
-    setSelectedId(baseTickets[0]?.id || null)
-  }, [baseTickets])
+  const loadMapData = useCallback(async (silent = false) => {
+    try {
+      const [ticketRows, crewRows] = await Promise.all([
+        fetchTickets(),
+        fetchCrews().catch(() => []),
+      ])
+      const mappedTickets = (Array.isArray(ticketRows) ? ticketRows : [])
+        .map(mapLiveMapTicket)
+        .filter((t) => t.coords)
+      setTickets(mappedTickets)
+      setSelectedId((prev) =>
+        mappedTickets.some((t) => t.id === prev) ? prev : mappedTickets[0]?.id || null
+      )
+      const opts = []
+      for (const c of Array.isArray(crewRows) ? crewRows : []) {
+        for (const eng of c.engineers || []) {
+          opts.push({
+            value: `Crew ${c.code}, ${eng.name}`,
+            label: `Crew ${c.code} · ${eng.name} (${eng.status || 'Available'})`,
+            engineerId: eng.id,
+            crewId: c.id,
+          })
+        }
+      }
+      if (opts.length > 0) {
+        setCrewOptions(opts)
+        setAssignCrew((prev) => (opts.some((o) => o.value === prev) ? prev : opts[0].value))
+      }
+      setIsLive(true)
+    } catch {
+      if (!silent) {
+        setTickets(baseTickets)
+        setCrewOptions(fallbackCrews)
+        setAssignCrew(fallbackCrews[0]?.value || '')
+        setSelectedId(baseTickets[0]?.id || null)
+        setIsLive(false)
+      }
+    }
+  }, [baseTickets, fallbackCrews])
 
   useEffect(() => {
-    setAssignCrew(deptCrews[0] || '')
-  }, [deptCrews])
+    loadMapData(false)
+  }, [loadMapData])
+
+  useSocketEvent('ticket:new', () => loadMapData(true))
+  useSocketEvent('ticket:updated', () => loadMapData(true))
+  useSocketEvent('ticket:escalated', () => loadMapData(true))
 
   const filteredTickets = useMemo(() => {
     if (priorityFilter === 'All') return tickets
@@ -64,9 +145,29 @@ export default function OfficeMapView() {
   const selectedTicket =
     filteredTickets.find((t) => t.id === selectedId) || filteredTickets[0] || null
 
-  const handleQuickAssign = (e) => {
+  const handleQuickAssign = async (e) => {
     e.preventDefault()
     if (!selectedTicket) return
+    const chosen = crewOptions.find((c) => c.value === assignCrew)
+
+    if (selectedTicket.isLive && chosen?.engineerId) {
+      setAssigning(true)
+      try {
+        await assignTicket(selectedTicket.numericId, {
+          engineerId: chosen.engineerId,
+          crewId: chosen.crewId,
+        })
+        await loadMapData(true)
+        setToastMsg(`Dispatched ${selectedTicket.id} to ${assignCrew}.`)
+      } catch (err) {
+        setToastMsg(err?.message || 'Failed to dispatch crew.')
+      } finally {
+        setAssigning(false)
+        setTimeout(() => setToastMsg(null), 3000)
+      }
+      return
+    }
+
     setTickets((prev) =>
       prev.map((t) =>
         t.id === selectedTicket.id
@@ -90,30 +191,40 @@ export default function OfficeMapView() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            Live dispatch map
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              Live dispatch map
+            </h1>
+            {isLive && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             Geographic view of open and active tickets for your department. Click any pin to dispatch.
           </p>
         </div>
 
         {/* Priority Filter Pills */}
-        <div className="inline-flex p-1 bg-slate-100/90 rounded-2xl border border-slate-200/60 shadow-2xs self-start">
-          {['All', 'Critical', 'Medium', 'Low'].map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => setPriorityFilter(lvl)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                priorityFilter === lvl
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {lvl}
-            </button>
-          ))}
+        <div className="max-w-full overflow-x-auto scrollbar-none self-start">
+          <div className="inline-flex p-1 bg-slate-100/90 rounded-2xl border border-slate-200/60 shadow-2xs">
+            {['All', 'Critical', 'High', 'Medium', 'Low'].map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setPriorityFilter(lvl)}
+                className={`whitespace-nowrap px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                  priorityFilter === lvl
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {lvl}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -225,9 +336,9 @@ export default function OfficeMapView() {
                   onChange={(e) => setAssignCrew(e.target.value)}
                   className="w-full h-10 rounded-xl border border-slate-200 px-3 text-xs sm:text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-[#0f766e]/25"
                 >
-                  {deptCrews.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                  {crewOptions.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
                     </option>
                   ))}
                 </select>
@@ -236,9 +347,10 @@ export default function OfficeMapView() {
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="submit"
-                  className="flex-1 h-9 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-semibold transition-colors"
+                  disabled={assigning}
+                  className="flex-1 h-9 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-semibold transition-colors disabled:opacity-60"
                 >
-                  Dispatch crew
+                  {assigning ? 'Dispatching...' : 'Dispatch crew'}
                 </button>
                 <Link
                   to={`/office/tickets/${selectedTicket.id}`}

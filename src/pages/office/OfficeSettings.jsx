@@ -1,19 +1,26 @@
 import { useEffect, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { getUserOffice } from '../../data/departments.js'
 import { DEFAULT_OFFICE_SETTINGS } from '../../data/officeWorkflowData.js'
+import { fetchCrews } from '../../api/crews.js'
 
 export default function OfficeSettings() {
   const { user } = useAuth()
   const outletCtx = useOutletContext() || {}
   const activeDept = outletCtx.dept || user?.dept || 'RDA'
+  const activeOffice = outletCtx.office || getUserOffice(user)
 
-  const storageKey = `cityfix_office_settings_${activeDept}`
+  const storageKey = `cityfix_office_settings_${activeDept}_${user?.ward || 'default'}`
 
   const loadSettings = (deptId) => {
-    const fallback = DEFAULT_OFFICE_SETTINGS[deptId] || DEFAULT_OFFICE_SETTINGS.RDA
+    const fallback = {
+      ...(DEFAULT_OFFICE_SETTINGS[deptId] || DEFAULT_OFFICE_SETTINGS.RDA),
+      officeName: activeOffice,
+      email: user?.email || (DEFAULT_OFFICE_SETTINGS[deptId] || DEFAULT_OFFICE_SETTINGS.RDA).email,
+    }
     try {
-      const saved = JSON.parse(localStorage.getItem(`cityfix_office_settings_${deptId}`))
+      const saved = JSON.parse(localStorage.getItem(storageKey))
       return saved ? { ...fallback, ...saved } : fallback
     } catch {
       return fallback
@@ -21,12 +28,29 @@ export default function OfficeSettings() {
   }
 
   const [form, setForm] = useState(() => loadSettings(activeDept))
+  const [liveCrewCount, setLiveCrewCount] = useState(null)
   const [savedNotice, setSavedNotice] = useState(false)
 
   useEffect(() => {
     setForm(loadSettings(activeDept))
     setSavedNotice(false)
-  }, [activeDept])
+    let cancelled = false
+    fetchCrews()
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows)) return
+        setLiveCrewCount(rows.length)
+        const regions = [...new Set(rows.map((c) => c.region).filter(Boolean))]
+        if (regions.length > 0) {
+          setForm((prev) => ({
+            ...prev,
+            officeName: prev.officeName || activeOffice,
+            wards: regions.join(', '),
+          }))
+        }
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [activeDept, activeOffice])
 
   const handleSave = (e) => {
     e.preventDefault()
@@ -54,11 +78,19 @@ export default function OfficeSettings() {
   return (
     <form onSubmit={handleSave} className="space-y-6 max-w-4xl">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-          Office settings
-        </h1>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            Office settings
+          </h1>
+          {liveCrewCount !== null && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Live ({liveCrewCount} crews)
+            </span>
+          )}
+        </div>
         <p className="text-sm text-slate-500 mt-1">
-          Configure department contact details, SLA thresholds, and crew dispatch rules.
+          Configure department contact details, SLA thresholds, and crew dispatch rules for {activeOffice}.
         </p>
       </div>
 

@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MapContainer, TileLayer, Marker, Popup, CircleMarker, Polyline, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useSocketEvent } from '../../context/SocketContext.jsx'
 import { DEPARTMENT_TASKS } from '../../data/engineerTasks.js'
+import { fetchTickets } from '../../api/tickets.js'
 
 // Priority colors and halos matching the mockup exactly
 const PRIORITY_META = {
@@ -14,6 +16,13 @@ const PRIORITY_META = {
     badgeClass: 'bg-[#dc2626] text-white',
     pillClass: 'bg-red-100 text-red-700',
     label: 'Critical',
+  },
+  High: {
+    bg: '#ea580c',
+    halo: 'rgba(234, 88, 12, 0.24)',
+    badgeClass: 'bg-[#ea580c] text-white',
+    pillClass: 'bg-orange-100 text-orange-800',
+    label: 'High',
   },
   Medium: {
     bg: '#d97706',
@@ -92,17 +101,56 @@ export default function EngineerMapView() {
   const { user } = useAuth()
   const deptId = user?.dept || 'RDA'
 
-  // Retrieve department tasks
-  const rawTasks = DEPARTMENT_TASKS[deptId] || DEPARTMENT_TASKS.RDA
+  const fallbackTasks = useMemo(
+    () => DEPARTMENT_TASKS[deptId] || DEPARTMENT_TASKS.RDA,
+    [deptId]
+  )
 
-  // Attach coordinates to tasks
+  const [rawTasks, setRawTasks] = useState(fallbackTasks)
+  const [isLive, setIsLive] = useState(false)
+
+  const loadTasks = useCallback(async (silent = false) => {
+    try {
+      const rows = await fetchTickets()
+      const mapped = (Array.isArray(rows) ? rows : [])
+        .filter((r) => r.status !== 'Resolved' && r.status !== 'Rejected')
+        .map((r) => ({
+          id: r.code || `CF-${1000 + Number(r.id)}`,
+          title: r.title,
+          severity: r.priority || 'Medium',
+          status: r.status || 'Assigned',
+          location: r.address || r.ward || r.office || 'Assigned location',
+          distance: r.ward || r.office || `${Number(r.lat).toFixed(3)}, ${Number(r.lng).toFixed(3)}`,
+          coords: {
+            lat: Number.isFinite(Number(r.lat)) ? Number(r.lat) : 6.892,
+            lng: Number.isFinite(Number(r.lng)) ? Number(r.lng) : 79.905,
+          },
+        }))
+      setRawTasks(mapped)
+      setIsLive(true)
+    } catch {
+      if (!silent) {
+        setRawTasks(fallbackTasks)
+        setIsLive(false)
+      }
+    }
+  }, [fallbackTasks])
+
+  useEffect(() => {
+    loadTasks(false)
+  }, [loadTasks])
+
+  useSocketEvent('ticket:assigned', () => loadTasks(true))
+  useSocketEvent('ticket:updated', () => loadTasks(true))
+
+  // Attach SVG coordinates to tasks
   const mappedTasks = useMemo(() => {
     const coordsList = deptId === 'RDA' ? RDA_SVG_COORDS : GENERIC_SVG_COORDS
     return rawTasks.map((t, idx) => ({
       ...t,
       pinNumber: idx + 1,
-      svgX: coordsList[idx]?.svgX || 150 + idx * 80,
-      svgY: coordsList[idx]?.svgY || 160 + (idx % 2) * 60,
+      svgX: coordsList[idx]?.svgX || 120 + ((idx * 95) % 380),
+      svgY: coordsList[idx]?.svgY || 140 + ((idx * 65) % 180),
     }))
   }, [rawTasks, deptId])
 
@@ -146,9 +194,17 @@ export default function EngineerMapView() {
     <div className="space-y-5 sm:space-y-6">
       {/* Top Page Header */}
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-          Map view
-        </h1>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            Map view
+          </h1>
+          {isLive && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Live ({mappedTasks.length})
+            </span>
+          )}
+        </div>
         <p className="text-sm sm:text-base text-slate-500 mt-1">
           Your assigned tasks near you. Pin colours show priority: red is critical, amber is medium, blue is low.
         </p>
@@ -436,7 +492,12 @@ export default function EngineerMapView() {
             </h2>
 
             <div className="space-y-2 sm:space-y-3">
-              {mappedTasks.map((task, idx) => {
+              {mappedTasks.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  No open tasks assigned to you right now.
+                </div>
+              ) : (
+              mappedTasks.map((task, idx) => {
                 const meta = PRIORITY_META[task.severity] || PRIORITY_META.Medium
                 const isSelected = selectedTaskId === task.id
                 const isHovered = hoveredTaskId === task.id
@@ -508,7 +569,8 @@ export default function EngineerMapView() {
                     </Link>
                   </div>
                 )
-              })}
+              })
+              )}
             </div>
 
             {/* Quick Helper Footer */}

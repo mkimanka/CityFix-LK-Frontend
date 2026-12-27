@@ -1,13 +1,74 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { SUPERADMIN_DATA } from '../../data/superadminData.js'
+import { fetchAdminOverview } from '../../api/admin.js'
 
 const TIMEFRAMES = ['Last 7 days', 'Monthly summary', 'Quarter to date', 'Annual 2026']
 
+function mapLiveReportData(apiData) {
+  const total = Number(apiData.tickets ?? 0)
+  const open = Number(apiData.open ?? 0)
+  const resolved = Number(apiData.resolved ?? Math.max(0, total - open))
+  const resolvedPct = total > 0 ? Math.round((resolved / total) * 100) : 0
+  const activeOffices = Number(apiData.active_offices ?? 0)
+  const totalOffices = Number(apiData.total_offices ?? activeOffices)
+  const breaches = Number(apiData.sla_breached ?? 0)
+
+  const authorities = (Array.isArray(apiData.byDepartment) ? apiData.byDepartment : []).map((d) => {
+    const slaPct = Number(d.sla_met_pct ?? 100)
+    const avg = Number(d.avg_days ?? 0)
+    return {
+      id: d.department,
+      name: d.department,
+      fullName: d.name || d.department,
+      open: Number(d.open ?? 0),
+      resolved: Number(d.resolved ?? 0).toLocaleString(),
+      avgTime: avg > 0 ? `${avg.toFixed(1)} days` : '—',
+      slaMet: `${slaPct}%`,
+      slaMetScore: slaPct,
+    }
+  })
+
+  const categories = (Array.isArray(apiData.byCategory) ? apiData.byCategory : []).map((c) => ({
+    name: c.name,
+    count: Number(c.count ?? 0).toLocaleString(),
+    countNum: Number(c.count ?? 0),
+  }))
+
+  return {
+    kpis: {
+      totalReports: total.toLocaleString(),
+      reportsWeeklyChange: `${open.toLocaleString()} currently open`,
+      resolvedPercentage: `${resolvedPct}%`,
+      resolvedCount: `${resolved.toLocaleString()} of ${total.toLocaleString()} reports`,
+      activeOffices: `${activeOffices} of ${totalOffices}`,
+      activeOfficesNote: `${Math.max(0, totalOffices - activeOffices)} inactive`,
+      slaBreaches: breaches,
+      slaBreachesNote: breaches > 0 ? 'Open tickets past SLA deadline' : 'All open tickets within SLA',
+    },
+    authorities: authorities.length ? authorities : SUPERADMIN_DATA.authorities,
+    categories: categories.length ? categories : SUPERADMIN_DATA.categories,
+  }
+}
+
 export default function AdminReports() {
   const [timeframe, setTimeframe] = useState('Monthly summary')
+  const [reportData, setReportData] = useState(SUPERADMIN_DATA)
+  const [isLive, setIsLive] = useState(false)
   const [toastMsg, setToastMsg] = useState(null)
 
-  const { kpis, authorities, categories } = SUPERADMIN_DATA
+  useEffect(() => {
+    let cancelled = false
+    fetchAdminOverview()
+      .then((res) => {
+        if (cancelled) return
+        setReportData(mapLiveReportData(res))
+        setIsLive(true)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+
+  const { kpis, authorities, categories } = reportData
 
   const handleExportCsv = () => {
     const headers = ['Authority', 'Full Name', 'Open Issues', 'Resolved Issues', 'Avg Resolution Time', 'SLA Met']
@@ -46,9 +107,17 @@ export default function AdminReports() {
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-            Western Province analytics &amp; reports
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+              Western Province analytics &amp; reports
+            </h1>
+            {isLive && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live
+              </span>
+            )}
+          </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Cross-authority SLA benchmarking, category breakdown, and exportable compliance summaries.
           </p>

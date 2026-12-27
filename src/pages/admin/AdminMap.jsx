@@ -2,6 +2,32 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { MapContainer, TileLayer, CircleMarker, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { NATIONAL_OFFICE_LOCATIONS } from '../../data/superadminWorkflowData.js'
+import { fetchAdminOffices } from '../../api/admin.js'
+import { fetchTickets } from '../../api/tickets.js'
+
+const DISTRICT_CENTERS = {
+  Colombo: { lat: 6.912, lng: 79.882 },
+  Gampaha: { lat: 7.091, lng: 80.004 },
+  Kalutara: { lat: 6.585, lng: 79.961 },
+}
+
+const DEPT_OFFSETS = {
+  RDA: { dLat: 0.014, dLng: 0.012 },
+  NWSDB: { dLat: -0.012, dLng: 0.016 },
+  CEB: { dLat: 0.010, dLng: -0.016 },
+  CMC: { dLat: -0.014, dLng: -0.012 },
+}
+
+function inferDistrict(name = '') {
+  const low = name.toLowerCase()
+  if (low.includes('gampaha') || low.includes('negombo') || low.includes('wattala') || low.includes('kelaniya')) {
+    return 'Gampaha'
+  }
+  if (low.includes('kalutara') || low.includes('panadura') || low.includes('horana') || low.includes('beruwala')) {
+    return 'Kalutara'
+  }
+  return 'Colombo'
+}
 
 function FitOfficesBounds({ offices }) {
   const map = useMap()
@@ -16,13 +42,49 @@ function FitOfficesBounds({ offices }) {
 }
 
 export default function AdminMap() {
+  const [offices, setOffices] = useState(NATIONAL_OFFICE_LOCATIONS)
+  const [isLive, setIsLive] = useState(false)
   const [districtFilter, setDistrictFilter] = useState('All') // 'All' | 'Colombo' | 'Gampaha' | 'Kalutara'
   const [selectedId, setSelectedId] = useState(NATIONAL_OFFICE_LOCATIONS[0].id)
 
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([fetchAdminOffices(), fetchTickets().catch(() => [])])
+      .then(([officeRows, ticketRows]) => {
+        if (cancelled || !Array.isArray(officeRows) || officeRows.length === 0) return
+        const tickets = Array.isArray(ticketRows) ? ticketRows : []
+        const mapped = officeRows.map((o, idx) => {
+          const district = inferDistrict(o.name)
+          const base = DISTRICT_CENTERS[district] || DISTRICT_CENTERS.Colombo
+          const off = DEPT_OFFSETS[o.department_id] || { dLat: 0, dLng: 0 }
+          const jitter = ((idx % 3) - 1) * 0.008
+          const officeTickets = tickets.filter((t) => t.office === o.name)
+          const breaches = officeTickets.filter((t) => t.sla_breached).length
+          return {
+            id: o.id,
+            name: o.name,
+            authority: o.department_id,
+            district,
+            lat: Number((base.lat + off.dLat + jitter).toFixed(5)),
+            lng: Number((base.lng + off.dLng - jitter).toFixed(5)),
+            active: Boolean(o.active),
+            openTickets: Number(o.open_tickets || 0),
+            slaBreaches: breaches,
+            engineers: Number(o.admins || 0),
+          }
+        })
+        setOffices(mapped)
+        setSelectedId(mapped[0]?.id ?? null)
+        setIsLive(true)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+
   const visibleOffices = useMemo(() => {
-    if (districtFilter === 'All') return NATIONAL_OFFICE_LOCATIONS
-    return NATIONAL_OFFICE_LOCATIONS.filter((o) => o.district === districtFilter)
-  }, [districtFilter])
+    if (districtFilter === 'All') return offices
+    return offices.filter((o) => o.district === districtFilter)
+  }, [offices, districtFilter])
 
   const selectedOffice =
     visibleOffices.find((o) => o.id === selectedId) || visibleOffices[0]
@@ -31,34 +93,44 @@ export default function AdminMap() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            Western Province coverage map
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              Western Province coverage map
+            </h1>
+            {isLive && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live ({offices.length})
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             Onboarded Western Province authorities, active engineers, and SLA breach hotspots across Colombo, Gampaha, and Kalutara.
           </p>
         </div>
 
-        <div className="inline-flex p-1 bg-slate-100/90 rounded-2xl border border-slate-200/60 shadow-2xs self-start">
-          {[
-            { id: 'All', label: 'Western Province' },
-            { id: 'Colombo', label: 'Colombo' },
-            { id: 'Gampaha', label: 'Gampaha' },
-            { id: 'Kalutara', label: 'Kalutara' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setDistrictFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                districtFilter === tab.id
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="max-w-full overflow-x-auto scrollbar-none self-start">
+          <div className="inline-flex p-1 bg-slate-100/90 rounded-2xl border border-slate-200/60 shadow-2xs">
+            {[
+              { id: 'All', label: 'Western Province' },
+              { id: 'Colombo', label: 'Colombo' },
+              { id: 'Gampaha', label: 'Gampaha' },
+              { id: 'Kalutara', label: 'Kalutara' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setDistrictFilter(tab.id)}
+                className={`whitespace-nowrap px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                  districtFilter === tab.id
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -173,7 +245,7 @@ export default function AdminMap() {
                   </div>
                 </div>
                 <div className="rounded-xl bg-teal-50 p-2.5">
-                  <div className="text-[11px] text-[#0f766e]">Engineers</div>
+                  <div className="text-[11px] text-[#0f766e]">{isLive ? 'Admins' : 'Engineers'}</div>
                   <div className="text-base font-bold text-[#0f766e]">
                     {selectedOffice.engineers}
                   </div>

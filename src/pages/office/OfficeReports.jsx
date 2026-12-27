@@ -1,9 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { getUserOffice } from '../../data/departments.js'
 import { DEPARTMENT_OFFICE_DATA } from '../../data/officeData.js'
 import { DEPARTMENT_TICKETS } from '../../data/officeTicketsData.js'
+import { fetchTickets } from '../../api/tickets.js'
+import { fetchCrews } from '../../api/crews.js'
+
+const CAT_COLORS = ['#0f766e', '#0284c7', '#d97706', '#7c3aed', '#dc2626', '#64748b']
 
 export default function OfficeReports() {
   const { user } = useAuth()
@@ -11,17 +15,118 @@ export default function OfficeReports() {
   const activeDept = outletCtx.dept || user?.dept || 'RDA'
   const activeOffice = outletCtx.office || getUserOffice(user)
 
-  const data = useMemo(
+  const fallbackData = useMemo(
     () => DEPARTMENT_OFFICE_DATA[activeDept] || DEPARTMENT_OFFICE_DATA.RDA,
     [activeDept]
   )
-  const tickets = useMemo(
+  const fallbackTickets = useMemo(
     () => DEPARTMENT_TICKETS[activeDept] || DEPARTMENT_TICKETS.RDA,
     [activeDept]
   )
 
   const [period, setPeriod] = useState('Last 30 days')
+  const [liveTickets, setLiveTickets] = useState(null)
+  const [liveCrews, setLiveCrews] = useState([])
+  const [isLive, setIsLive] = useState(false)
   const [toastMsg, setToastMsg] = useState(null)
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([fetchTickets(), fetchCrews().catch(() => [])])
+      .then(([tRows, cRows]) => {
+        if (cancelled) return
+        setLiveTickets(Array.isArray(tRows) ? tRows : [])
+        setLiveCrews(Array.isArray(cRows) ? cRows : [])
+        setIsLive(true)
+      })
+      .catch(() => {
+        if (!cancelled) setIsLive(false)
+      })
+    return () => { cancelled = true }
+  }, [activeDept])
+
+  const periodDays = period === 'Last 7 days' ? 7 : period === 'Last 30 days' ? 30 : 90
+
+  const { data, tickets } = useMemo(() => {
+    if (!isLive || !Array.isArray(liveTickets)) {
+      return { data: fallbackData, tickets: fallbackTickets }
+    }
+    const now = Date.now()
+    const cutoff = now - periodDays * 86400000
+    const scoped = liveTickets.filter((t) => !t.created_at || new Date(t.created_at).getTime() >= cutoff)
+    const resolved = scoped.filter((t) => t.status === 'Resolved')
+    const avgDays = resolved.length
+      ? `${(
+          resolved.reduce(
+            (sum, t) =>
+              sum + Math.max(0, new Date(t.resolved_at || now) - new Date(t.created_at)) / 86400000,
+            0
+          ) / resolved.length
+        ).toFixed(1)} days`
+      : '—'
+
+    const catCounts = new Map()
+    for (const t of scoped) {
+      const k = t.category || 'Other'
+      catCounts.set(k, (catCounts.get(k) || 0) + 1)
+    }
+    const denom = Math.max(1, scoped.length)
+    const categories = [...catCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count], i) => ({
+        name,
+        count,
+        percentage: Math.round((count / denom) * 100),
+        color: CAT_COLORS[i % CAT_COLORS.length],
+      }))
+
+    const crews = liveCrews
+      .map((c) => {
+        const ct = scoped.filter((t) => Number(t.assigned_crew_id) === Number(c.id))
+        const cr = ct.filter((t) => t.status === 'Resolved')
+        const cAvg = cr.length
+          ? `${(
+              cr.reduce(
+                (sum, t) =>
+                  sum + Math.max(0, new Date(t.resolved_at || now) - new Date(t.created_at)) / 3600000,
+                0
+              ) / cr.length
+            ).toFixed(1)}h`
+          : '—'
+        const slaOk = ct.filter((t) => !t.sla_breached).length
+        const pct = ct.length ? Math.round((slaOk / ct.length) * 100) : 100
+        return {
+          name: `Crew ${c.code}${c.region ? ` (${c.region})` : ''}`,
+          tasks: ct.length,
+          avgTime: cAvg,
+          slaMet: `${pct}%`,
+        }
+      })
+      .sort((a, b) => b.tasks - a.tasks)
+      .map((c, idx) => ({ rank: idx + 1, ...c }))
+
+    const mappedTickets = scoped.map((t) => ({
+      id: t.code || `CF-${1000 + Number(t.id)}`,
+      title: t.title,
+      category: t.category || 'Issue',
+      priority: t.priority || 'Medium',
+      ward: t.ward || t.office || activeOffice,
+      status: t.status || 'Pending',
+      sla: t.sla_breached ? 'Breached' : t.status === 'Resolved' ? 'Met' : 'On track',
+      assignedCrew: t.crew_code ? `Crew ${t.crew_code}` : 'Unassigned',
+    }))
+
+    return {
+      tickets: mappedTickets,
+      data: {
+        ...fallbackData,
+        kpis: { ...fallbackData.kpis, resolvedThisWeek: resolved.length },
+        performance: { ...fallbackData.performance, avgResolutionDays: avgDays },
+        categories: categories.length ? categories : [{ name: 'No tickets in period', count: 0, percentage: 0, color: '#cbd5e1' }],
+        crews,
+      },
+    }
+  }, [isLive, liveTickets, liveCrews, periodDays, fallbackData, fallbackTickets, activeOffice])
 
   const showToast = (msg) => {
     setToastMsg(msg)
@@ -67,9 +172,17 @@ export default function OfficeReports() {
       {/* Header + Export Buttons */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-            Reports &amp; exports
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              Reports &amp; exports
+            </h1>
+            {isLive && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                Live
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
             {activeOffice} · performance metrics, SLA compliance, and downloadable records.
           </p>
