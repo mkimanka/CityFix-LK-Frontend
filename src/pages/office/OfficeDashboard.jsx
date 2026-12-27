@@ -1,10 +1,156 @@
-import { Fragment, useState, useMemo, useEffect } from 'react'
+import { Fragment, useCallback, useState, useMemo, useEffect } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { MapContainer, TileLayer, CircleMarker, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useAuth } from '../../context/AuthContext.jsx'
+import { useSocketEvent } from '../../context/SocketContext.jsx'
 import { getUserOffice } from '../../data/departments.js'
 import { DEPARTMENT_OFFICE_DATA } from '../../data/officeData.js'
+import { fetchTickets } from '../../api/tickets.js'
+import { fetchCrews } from '../../api/crews.js'
+
+const CAT_COLORS = ['#0f766e', '#0284c7', '#d97706', '#7c3aed', '#dc2626', '#64748b']
+const PRIO_PIN_COLOR = {
+  Critical: '#dc2626',
+  High: '#ea580c',
+  Medium: '#d97706',
+  Low: '#16a34a',
+}
+
+function buildLiveOfficeDashboard(ticketRows, crewRows, fallback) {
+  const now = Date.now()
+  const dayMs = 86400000
+  const tickets = Array.isArray(ticketRows) ? ticketRows : []
+  const crews = Array.isArray(crewRows) ? crewRows : []
+
+  const openTickets = tickets.filter((t) => t.status !== 'Resolved' && t.status !== 'Rejected')
+  const newToday = tickets.filter((t) => now - new Date(t.created_at).getTime() <= dayMs).length
+  const inProgress = openTickets.filter((t) => t.status !== 'Pending').length
+  const resolvedThisWeek = tickets.filter(
+    (t) => t.status === 'Resolved' && t.resolved_at && now - new Date(t.resolved_at).getTime() <= 7 * dayMs
+  ).length
+  const slaRiskList = openTickets
+    .filter((t) => t.sla_breached || (t.sla_minutes_left ?? 999) <= 240)
+    .sort((a, b) => (a.sla_minutes_left ?? 0) - (b.sla_minutes_left ?? 0))
+
+  // 7-day trend
+  const days = []
+  const xCoords = [50, 125, 200, 275, 350, 425, 500]
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now - i * dayMs)
+    const key = d.toISOString().slice(0, 10)
+    const label = d.toLocaleDateString('en-US', { weekday: 'short' })
+    const count = tickets.filter((t) => (t.created_at || '').slice(0, 10) === key).length
+    days.push({ day: label, count, x: xCoords[6 - i] })
+  }
+  const maxDay = Math.max(5, ...days.map((d) => d.count))
+  const weeklyTrend = days.map((d) => ({
+    ...d,
+    y: Math.round(174 - (d.count / maxDay) * 140),
+  }))
+
+  // Category donut
+  const catMap = new Map()
+  for (const t of tickets) {
+    const name = t.category || 'Other'
+    catMap.set(name, (catMap.get(name) || 0) + 1)
+  }
+  const totalForPct = Math.max(1, tickets.length)
+  const categories = [...catMap.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, count], idx) => ({
+      name,
+      count,
+      percentage: Math.round((count / totalForPct) * 100),
+      color: CAT_COLORS[idx % CAT_COLORS.length],
+    }))
+
+  // Open ticket map pins
+  const mapPins = openTickets
+    .filter((t) => Number.isFinite(Number(t.lat)) && Number.isFinite(Number(t.lng)))
+    .slice(0, 40)
+    .map((t) => ({
+      id: t.code || `CF-${1000 + Number(t.id)}`,
+      title: t.title,
+      lat: Number(t.lat),
+      lng: Number(t.lng),
+      color: PRIO_PIN_COLOR[t.priority] || '#0f766e',
+    }))
+
+  // SLA at risk table (top 5)
+  const slaAtRisk = slaRiskList.slice(0, 5).map((t) => {
+    const mins = t.sla_minutes_left ?? 0
+    const timeLeft = t.sla_breached || mins <= 0
+      ? 'Breached'
+      : mins < 60
+        ? `${mins}m`
+        : `${Math.floor(mins / 60)}h ${mins % 60}m`
+    return {
+      id: t.code || `CF-${1000 + Number(t.id)}`,
+      category: t.category || 'Issue',
+      location: t.address || t.ward || t.office || 'Western Province',
+      timeLeft,
+      urgency: t.sla_breached || mins <= 60 ? 'high' : mins <= 180 ? 'medium' : 'low',
+    }
+  })
+
+  // Avg resolution time
+  const resolvedTickets = tickets.filter((t) => t.status === 'Resolved' && t.resolved_at && t.created_at)
+  const avgDays = resolvedTickets.length
+    ? (
+        resolvedTickets.reduce(
+          (sum, t) => sum + Math.max(0, new Date(t.resolved_at) - new Date(t.created_at)) / dayMs,
+          0
+        ) / resolvedTickets.length
+      ).toFixed(1)
+    : '—'
+
+  // Crew leaderboard
+  const crewStats = crews.map((c) => {
+    const crewTickets = tickets.filter((t) => Number(t.assigned_crew_id) === Number(c.id))
+    const crewResolved = crewTickets.filter((t) => t.status === 'Resolved')
+    const crewAvg = crewResolved.length
+      ? `${(
+          crewResolved.reduce(
+            (sum, t) => sum + Math.max(0, new Date(t.resolved_at) - new Date(t.created_at)) / 3600000,
+            0
+          ) / crewResolved.length
+        ).toFixed(1)}h`
+      : '—'
+    const slaOk = crewTickets.filter((t) => !t.sla_breached).length
+    const slaPct = crewTickets.length ? Math.round((slaOk / crewTickets.length) * 100) : 100
+    return {
+      name: `Crew ${c.code}${c.region ? ` (${c.region})` : ''}`,
+      tasks: crewTickets.length,
+      avgTime: crewAvg,
+      slaMet: `${slaPct}%`,
+      slaMetNum: slaPct,
+    }
+  })
+  crewStats.sort((a, b) => b.tasks - a.tasks || b.slaMetNum - a.slaMetNum)
+  const crewRowsRanked = crewStats.map((c, idx) => ({ rank: idx + 1, ...c }))
+
+  return {
+    ...fallback,
+    kpis: {
+      newToday,
+      inProgress,
+      resolvedThisWeek,
+      slaAtRisk: slaRiskList.length,
+    },
+    weeklyTrend,
+    yAxisTicks: [maxDay, Math.round((maxDay * 2) / 3), Math.round(maxDay / 3), 0],
+    categories: categories.length ? categories : [{ name: 'No tickets yet', count: 0, percentage: 100, color: '#cbd5e1' }],
+    mapPins,
+    slaAtRisk,
+    performance: {
+      periodLabel: 'Performance, live summary',
+      metricLabel: 'Avg. resolution time',
+      avgResolutionDays: avgDays === '—' ? '—' : `${avgDays} days`,
+    },
+    crews: crewRowsRanked,
+  }
+}
 
 function FitOfficePins({ pins }) {
   const map = useMap()
@@ -24,17 +170,49 @@ export default function OfficeDashboard() {
   const activeDept = outletCtx.dept || user?.dept || 'RDA'
   const activeOffice = outletCtx.office || getUserOffice(user)
 
-  // Retrieve department scoped data (defaults to RDA)
-  const data = useMemo(() => {
+  // Retrieve department fallback data
+  const fallbackData = useMemo(() => {
     return DEPARTMENT_OFFICE_DATA[activeDept] || DEPARTMENT_OFFICE_DATA.RDA
   }, [activeDept])
 
+  const [data, setData] = useState(fallbackData)
+  const [liveTickets, setLiveTickets] = useState([])
+  const [isLive, setIsLive] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [hoveredTrend, setHoveredTrend] = useState(null)
   const [hoveredCategory, setHoveredCategory] = useState(null)
   const [selectedMapPin, setSelectedMapPin] = useState(null)
   const [hoveredMapPin, setHoveredMapPin] = useState(null)
   const [exportModalOpen, setExportModalOpen] = useState(false)
   const [exportSuccessToast, setExportSuccessToast] = useState(false)
+
+  const loadDashboard = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    try {
+      const [ticketRows, crewRows] = await Promise.all([
+        fetchTickets(),
+        fetchCrews().catch(() => []),
+      ])
+      setLiveTickets(Array.isArray(ticketRows) ? ticketRows : [])
+      setData(buildLiveOfficeDashboard(ticketRows, crewRows, fallbackData))
+      setIsLive(true)
+    } catch {
+      if (!silent) {
+        setData(fallbackData)
+        setIsLive(false)
+      }
+    } finally {
+      if (!silent) setLoading(false)
+    }
+  }, [fallbackData])
+
+  useEffect(() => {
+    loadDashboard(false)
+  }, [loadDashboard])
+
+  useSocketEvent('ticket:new', () => loadDashboard(true))
+  useSocketEvent('ticket:updated', () => loadDashboard(true))
+  useSocketEvent('ticket:escalated', () => loadDashboard(true))
 
   // Donut chart math (Radius = 50, Circumference ≈ 314.159)
   const radius = 50
@@ -54,6 +232,25 @@ export default function OfficeDashboard() {
 
   const handleExport = (format) => {
     setExportModalOpen(false)
+    if (format === 'PDF') {
+      window.print()
+    } else if (format === 'CSV' && liveTickets.length > 0) {
+      const header = ['Code', 'Title', 'Category', 'Priority', 'Status', 'Office', 'Created At']
+      const rows = liveTickets.map((t) =>
+        [t.code, t.title, t.category, t.priority, t.status, t.office || activeOffice, t.created_at]
+          .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+          .join(',')
+      )
+      const blob = new Blob([[header.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `cityfix-${activeDept.toLowerCase()}-dashboard.csv`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+    }
     setExportSuccessToast(`Report exported as ${format} successfully.`)
     setTimeout(() => setExportSuccessToast(false), 3500)
   }
@@ -72,9 +269,18 @@ export default function OfficeDashboard() {
 
       {/* Page Header */}
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
-          Dashboard
-        </h1>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+            Dashboard
+          </h1>
+          {isLive && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Live
+            </span>
+          )}
+          {loading && <span className="text-xs text-slate-400">Syncing...</span>}
+        </div>
         <p className="text-sm text-slate-500 mt-1">
           Overview of open tickets, SLA performance, and field crews for {activeOffice}.
         </p>
@@ -150,21 +356,25 @@ export default function OfficeDashboard() {
             >
               {/* Horizontal Gridlines & Y-axis labels */}
               <g stroke="#f1f5f9" strokeWidth="1">
-                {/* 30 */}
                 <line x1="35" y1="30" x2="520" y2="30" />
-                <text x="15" y="34" fill="#94a3b8" fontSize="11" textAnchor="start">30</text>
+                <text x="15" y="34" fill="#94a3b8" fontSize="11" textAnchor="start">
+                  {(data.yAxisTicks || [30, 20, 10, 0])[0]}
+                </text>
 
-                {/* 20 */}
                 <line x1="35" y1="78" x2="520" y2="78" />
-                <text x="15" y="82" fill="#94a3b8" fontSize="11" textAnchor="start">20</text>
+                <text x="15" y="82" fill="#94a3b8" fontSize="11" textAnchor="start">
+                  {(data.yAxisTicks || [30, 20, 10, 0])[1]}
+                </text>
 
-                {/* 10 */}
                 <line x1="35" y1="126" x2="520" y2="126" />
-                <text x="15" y="130" fill="#94a3b8" fontSize="11" textAnchor="start">10</text>
+                <text x="15" y="130" fill="#94a3b8" fontSize="11" textAnchor="start">
+                  {(data.yAxisTicks || [30, 20, 10, 0])[2]}
+                </text>
 
-                {/* 0 */}
                 <line x1="35" y1="174" x2="520" y2="174" />
-                <text x="15" y="178" fill="#94a3b8" fontSize="11" textAnchor="start">0</text>
+                <text x="15" y="178" fill="#94a3b8" fontSize="11" textAnchor="start">
+                  {(data.yAxisTicks || [30, 20, 10, 0])[3]}
+                </text>
               </g>
 
               {/* Connecting Line */}
@@ -414,28 +624,36 @@ export default function OfficeDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {data.slaAtRisk.map((t) => (
-                    <tr
-                      key={t.id}
-                      onClick={() => nav(`/office/tickets/${t.id}`)}
-                      className="hover:bg-slate-50/80 cursor-pointer transition-colors"
-                    >
-                      <td className="py-2.5 font-semibold text-slate-900">{t.id}</td>
-                      <td className="py-2.5 text-slate-700">{t.category}</td>
-                      <td className="py-2.5 text-slate-600 truncate max-w-[150px]">{t.location}</td>
-                      <td
-                        className={`py-2.5 text-right font-bold ${
-                          t.urgency === 'high'
-                            ? 'text-[#b91c1c]'
-                            : t.urgency === 'medium'
-                            ? 'text-[#c2410c]'
-                            : 'text-[#b45309]'
-                        }`}
-                      >
-                        {t.timeLeft}
+                  {data.slaAtRisk.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="py-6 text-center text-xs text-slate-400">
+                        No tickets currently at SLA risk.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    data.slaAtRisk.map((t) => (
+                      <tr
+                        key={t.id}
+                        onClick={() => nav(`/office/tickets/${t.id}`)}
+                        className="hover:bg-slate-50/80 cursor-pointer transition-colors"
+                      >
+                        <td className="py-2.5 font-semibold text-slate-900">{t.id}</td>
+                        <td className="py-2.5 text-slate-700">{t.category}</td>
+                        <td className="py-2.5 text-slate-600 truncate max-w-[150px]">{t.location}</td>
+                        <td
+                          className={`py-2.5 text-right font-bold ${
+                            t.urgency === 'high'
+                              ? 'text-[#b91c1c]'
+                              : t.urgency === 'medium'
+                              ? 'text-[#c2410c]'
+                              : 'text-[#b45309]'
+                          }`}
+                        >
+                          {t.timeLeft}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -489,30 +707,38 @@ export default function OfficeDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {data.crews.map((crew) => (
-                    <tr
-                      key={crew.rank}
-                      className="hover:bg-slate-50/80 transition-colors"
-                    >
-                      <td className="py-2.5 px-3 font-semibold text-slate-900">{crew.rank}</td>
-                      <td className="py-2.5 px-3 font-medium text-slate-900">{crew.name}</td>
-                      <td className="py-2.5 px-3 text-slate-600">{crew.tasks}</td>
-                      <td className="py-2.5 px-3 text-slate-600">{crew.avgTime}</td>
-                      <td className="py-2.5 px-3 text-right">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                            crew.slaMetNum >= 92
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : crew.slaMetNum >= 85
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
-                        >
-                          {crew.slaMet}
-                        </span>
+                  {data.crews.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-xs text-slate-400">
+                        No crews registered in this department yet.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    data.crews.map((crew) => (
+                      <tr
+                        key={crew.rank}
+                        className="hover:bg-slate-50/80 transition-colors"
+                      >
+                        <td className="py-2.5 px-3 font-semibold text-slate-900">{crew.rank}</td>
+                        <td className="py-2.5 px-3 font-medium text-slate-900">{crew.name}</td>
+                        <td className="py-2.5 px-3 text-slate-600">{crew.tasks}</td>
+                        <td className="py-2.5 px-3 text-slate-600">{crew.avgTime}</td>
+                        <td className="py-2.5 px-3 text-right">
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                              crew.slaMetNum >= 92
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : crew.slaMetNum >= 85
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {crew.slaMet}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

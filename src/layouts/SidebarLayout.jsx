@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { Link, NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getDept, getUserInitials, getUserOffice } from '../data/departments.js'
@@ -13,6 +13,8 @@ import {
   formatNotifTime,
   markAllNotificationsRead,
 } from '../api/notifications.js'
+import { fetchTickets, fetchTransfers } from '../api/tickets.js'
+import { fetchAdminOverview } from '../api/admin.js'
 import { useSocketEvent } from '../context/SocketContext.jsx'
 
 function SidebarIcon({ path }) {
@@ -277,17 +279,60 @@ export default function SidebarLayout({ links, dark = false, title }) {
     setIsLiveNotifs(true)
   })
 
-  const pendingVerifCount = (
+  const fallbackVerifCount = (
     DEPARTMENT_VERIFICATIONS[currentDeptId] || DEPARTMENT_VERIFICATIONS.RDA
   ).filter((i) => i.status === 'Awaiting verification').length
-  const pendingTransferCount = (
+  const fallbackTransferCount = (
     DEPARTMENT_TRANSFERS[currentDeptId] || DEPARTMENT_TRANSFERS.RDA
   ).filter((t) => t.status === 'Pending approval').length
 
+  const [badgeCounts, setBadgeCounts] = useState({
+    verification: fallbackVerifCount,
+    transfers: fallbackTransferCount,
+    escalations: SUPERADMIN_DATA.kpis.slaBreaches,
+  })
+
+  const loadBadgeCounts = useCallback(() => {
+    if (dark) {
+      fetchAdminOverview()
+        .then((res) => {
+          setBadgeCounts((prev) => ({
+            ...prev,
+            escalations: Number(res?.sla_breached ?? 0),
+          }))
+        })
+        .catch(() => {})
+      return
+    }
+    Promise.all([
+      fetchTickets({ tab: 'verification' }).catch(() => null),
+      fetchTransfers().catch(() => null),
+    ]).then(([verifRows, transferRows]) => {
+      setBadgeCounts((prev) => ({
+        ...prev,
+        ...(Array.isArray(verifRows) ? { verification: verifRows.length } : {}),
+        ...(Array.isArray(transferRows)
+          ? {
+              transfers: transferRows.filter(
+                (t) => t.status === 'Pending approval' && t.to_dept === currentDeptId
+              ).length,
+            }
+          : {}),
+      }))
+    })
+  }, [dark, currentDeptId])
+
+  useEffect(() => {
+    loadBadgeCounts()
+  }, [loadBadgeCounts, location.pathname])
+
+  useSocketEvent('ticket:updated', loadBadgeCounts)
+  useSocketEvent('ticket:escalated', loadBadgeCounts)
+
   const getBadgeCount = (path) => {
-    if (path === '/office/verification' && pendingVerifCount > 0) return pendingVerifCount
-    if (path === '/office/transfers' && pendingTransferCount > 0) return pendingTransferCount
-    if (path === '/admin/escalations') return SUPERADMIN_DATA.kpis.slaBreaches
+    if (path === '/office/verification' && badgeCounts.verification > 0) return badgeCounts.verification
+    if (path === '/office/transfers' && badgeCounts.transfers > 0) return badgeCounts.transfers
+    if (path === '/admin/escalations' && badgeCounts.escalations > 0) return badgeCounts.escalations
     return 0
   }
 
